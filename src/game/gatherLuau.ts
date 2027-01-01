@@ -104,6 +104,11 @@ request.OnServerEvent:Connect(function(player, placeId)
 	local state = states[player.UserId]
 	local place = places[placeId]
 	if not state or not place then return end
+	-- O Mundo só abre a partir do Castelo 5: o servidor confere, não só o botão
+	if (player:GetAttribute("CasteloNivel") or 1) < DATA.nivelMundo then
+		notice:FireClient(player, "warn", "Evolua o Castelo até o Nv " .. DATA.nivelMundo .. " para abrir o Mundo.")
+		return
+	end
 	local isBot = place.kind == "bot"
 	if not isBot and not RULES.porNivel[place.kind] then return end
 	local level = math.clamp(player:GetAttribute("CasteloNivel") or 1, 1, #RULES.equipes)
