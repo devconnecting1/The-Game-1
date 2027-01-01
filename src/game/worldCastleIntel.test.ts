@@ -21,7 +21,7 @@ import {
 test('perfis de castelo Bot são determinísticos e escalam com o nível', () => {
   const map = getWorldMap();
   const bots = map.places.filter((p) => p.kind === 'bot');
-  assert.equal(bots.length, 36);
+  assert.equal(bots.length, 60);
 
   const first = buildBotCastleProfile(bots[0]);
   const firstAgain = buildBotCastleProfile(bots[0]);

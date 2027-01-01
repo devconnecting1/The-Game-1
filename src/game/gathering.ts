@@ -86,6 +86,30 @@ export const BOT_ALLIANCES: Array<[string, string]> = [
   ['LIA', 'Atalaia da Lia'],
   ['DQJ', 'Guarda da Duquesa'],
   ['UBI', 'Império Ubirajara'],
+  ['LRD', 'Arraial da Lurdes'],
+  ['GRC', 'Porto Graciliano'],
+  ['FIR', 'Cercado da Firmina'],
+  ['ANA', 'Reduto Anacleto'],
+  ['JQN', 'Forte Sá Joaquina'],
+  ['NVD', 'Vigia do Nivaldo'],
+  ['JTB', 'Paliçada Jatobá'],
+  ['VSP', 'Engenho Vespasiano'],
+  ['LDF', 'Rancho do Lindolfo'],
+  ['QTR', 'Torre da Quitéria'],
+  ['VDM', 'Bastião Valdomiro'],
+  ['PRP', 'Casarão da Perpétua'],
+  ['SBI', 'Toca do Sabiá'],
+  ['IOL', 'Sítio da Iolanda'],
+  ['TTU', 'Paiol do Tatu'],
+  ['NBR', 'Mirante Buriti'],
+  ['ARO', 'Curral Aroeira'],
+  ['CAJ', 'Fortim do Cajá'],
+  ['UBD', 'Atalaia do Ubaldo'],
+  ['SCP', 'Porteira Sucupira'],
+  ['MOE', 'Trincheira Moema'],
+  ['BLR', 'Ducado Belarmino'],
+  ['JCI', 'Rainha Jaci'],
+  ['TOB', 'Almirantado Tobias'],
 ];
 
 export function botAllianceTag(placeId: string): string | null {
@@ -106,9 +130,18 @@ export function armyPower(troops: Partial<Record<TroopType, number>> | undefined
   );
 }
 
+/** Onde fica o seu Castelo no Mundo (sorteado): as viagens contam a partir dele. */
+let home = { x: 0, z: 0 };
+export function setWorldHome(x: number, z: number): void {
+  home = { x, z };
+}
+export function getWorldHome(): { x: number; z: number } {
+  return home;
+}
+
 export function attackPlan(level: number, x: number, z: number) {
   const travelSeconds = Math.round(
-    GATHER_RULES.travelBaseSeconds + Math.hypot(x, z) / GATHER_RULES.travelStudsPerSecond
+    GATHER_RULES.travelBaseSeconds + Math.hypot(x - home.x, z - home.z) / GATHER_RULES.travelStudsPerSecond
   );
   const workSeconds = BOT_RULES.battleBaseSeconds + level * BOT_RULES.battlePerLevelSeconds;
   return {
@@ -170,7 +203,7 @@ export function maxGatherTeams(keepLevel: number): number {
 
 export function gatherPlan(kind: GatherKind, level: number, x: number, z: number) {
   const travelSeconds = Math.round(
-    GATHER_RULES.travelBaseSeconds + Math.hypot(x, z) / GATHER_RULES.travelStudsPerSecond
+    GATHER_RULES.travelBaseSeconds + Math.hypot(x - home.x, z - home.z) / GATHER_RULES.travelStudsPerSecond
   );
   const workSeconds = GATHER_RULES.workBaseSeconds + level * GATHER_RULES.workPerLevelSeconds;
   return {
