@@ -1,0 +1,62 @@
+name: Publicar no Roblox
+
+# Só roda quando você clica em "Run workflow" na aba Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: 'Published publica para os jogadores; Saved só salva a versão no Roblox'
+        type: choice
+        options:
+          - Published
+          - Saved
+        default: Published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-roblox
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: Testar e publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Outra branch só pode salvar (para conferir no Studio antes de juntar);
+      # o que os jogadores veem sai sempre do main.
+      - name: Publicar para os jogadores só a partir do main
+        if: github.ref != 'refs/heads/main' && inputs.version_type != 'Saved'
+        run: |
+          echo "::error::Fora do main, escolha Saved em Run workflow."
+          exit 1
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Testes
+        run: bun run test
+
+      # Um script com erro de sintaxe não pode chegar aos jogadores
+      - name: Luau do Roblox
+        uses: ./.github/actions/luau
+
+      - name: Gerar o jogo e enviar para o Roblox
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+          ROBLOX_VERSION_TYPE: ${{ inputs.version_type }}
+        run: bun run publish:roblox

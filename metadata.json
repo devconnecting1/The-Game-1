@@ -1,0 +1,8 @@
+{
+  "name": "Remix The Game",
+  "description": "Jogo estilo Kingshot para Roblox com construção de vila, seleção de torres de defesa, muralha fortificada e exportação direta .rbxlx.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

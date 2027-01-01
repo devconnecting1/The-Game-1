@@ -1,0 +1,21 @@
+name: Compilar o Luau
+description: Baixa o compilador oficial do Luau (versão fixa) e compila todos os scripts do jogo
+
+runs:
+  using: composite
+  steps:
+    - name: Baixar o compilador do Luau
+      shell: bash
+      env:
+        VERSAO: '0.745'
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/luau.zip" \
+          "https://github.com/luau-lang/luau/releases/download/$VERSAO/luau-ubuntu.zip"
+        sha256sum "$RUNNER_TEMP/luau.zip"
+        unzip -q -o "$RUNNER_TEMP/luau.zip" -d "$RUNNER_TEMP/luau"
+        chmod +x "$RUNNER_TEMP/luau/luau-compile"
+        echo "$RUNNER_TEMP/luau" >> "$GITHUB_PATH"
+
+    - name: Compilar os scripts do Roblox
+      shell: bash
+      run: bun run check:luau

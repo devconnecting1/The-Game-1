@@ -1,0 +1,1287 @@
+/**
+ * Mapa do Mundo (fora do Castelo): dados puros, iguais na web e no Roblox.
+ *
+ * O mapa é uma lista de modelos prontos (WORLD_PREFABS) e de onde cada um fica.
+ * Tudo sai de sorteios determinísticos (hash2), então todo jogador vê o mesmo mundo.
+ */
+import { applyCastleTheme, type CastleTier } from './castleTheme';
+import { SolidGrid, toSolid } from './overlap';
+import { getVisualTier } from './kingdomState';
+import { hash2, hex, KPAL, PartBuilder, type RGB, type ScenePartSpec } from './sceneTypes';
+
+/** Área que dá para explorar: de -WORLD_HALF a +WORLD_HALF em X e Z (studs). */
+export const WORLD_HALF = 800;
+/** Metade do chão (vai além da área explorável para a câmera nunca ver o vazio). */
+export const WORLD_GROUND_HALF = 1024;
+/** Até onde o centro da câmera pode ir. */
+export const WORLD_CAMERA_LIMIT = 640;
+/**
+ * Neblina da borda (distância do centro em X ou Z): começa em START, cobre tudo em FULL.
+ * Ela fecha o horizonte: o jogador nunca vê onde o chão acaba nem o vazio em volta.
+ */
+export const WORLD_MIST_START = 700;
+export const WORLD_MIST_FULL = 870;
+/** Lado do bloco que o Roblox carrega e descarrega conforme a câmera anda. */
+export const WORLD_CHUNK = 128;
+/** Studs por unidade de coordenada mostrada na tela (o Castelo fica em X:200 Y:200). */
+export const WORLD_TILE = 4;
+
+export type PrefabKey =
+  | 'pinheiro'
+  | 'araucaria'
+  | 'ipe'
+  | 'arvore'
+  | 'cerrado'
+  | 'moita'
+  | 'capim'
+  | 'pedra'
+  | 'pedrao'
+  | 'flores'
+  | 'montanha'
+  | 'picoAzul'
+  | 'falesia'
+  | 'plato'
+  | 'agulhas'
+  | 'penedos'
+  | 'morro'
+  | 'equipe'
+  | 'tropa'
+  | 'cidade1'
+  | 'cidade2'
+  | 'cidade3'
+  | 'cidade4'
+  | 'cidade5'
+  | 'bot1'
+  | 'bot2'
+  | 'bot3'
+  | 'bot4'
+  | 'bot5'
+  | 'ruina'
+  | 'roca'
+  | 'garimpo'
+  | 'acampamento'
+  | 'anta'
+  | 'queixada'
+  | 'loboGuara'
+  | 'onca';
+
+export type PlaceKind =
+  | 'cidade'
+  | 'ruina'
+  | 'roca'
+  | 'garimpo'
+  | 'acampamento'
+  | 'anta'
+  | 'queixada'
+  | 'loboGuara'
+  | 'onca'
+  | 'bot';
+
+/** Peça do mundo: além das formas da cena, o canto inclinado (CornerWedgePart). */
+export type WorldPart = ScenePartSpec & { corner?: boolean };
+
+export interface PropInstance {
+  prefab: PrefabKey;
+  x: number;
+  z: number;
+  /** Giro em torno de Y, em radianos. */
+  yaw: number;
+  scale: number;
+}
+
+export interface WorldPlace {
+  id: string;
+  kind: PlaceKind;
+  level: number;
+  x: number;
+  z: number;
+  yaw: number;
+  /** Nome próprio (bases Bot). */
+  name?: string;
+}
+
+export interface WorldMap {
+  /** Chão e manchas de terreno: sempre carregados. */
+  ground: ScenePartSpec[];
+  /** Montanhas: sempre carregadas (são poucas e fecham o horizonte). */
+  landmarks: PropInstance[];
+  /** Árvores, pedras, caminhos: carregados por bloco. */
+  props: PropInstance[];
+  /** Cidade, recursos, ruínas e criaturas: carregados por bloco, com placa de nível. */
+  places: WorldPlace[];
+}
+
+export const PLACE_INFO: Record<PlaceKind, { name: string; description: string }> = {
+  cidade: { name: 'Seu reino', description: 'O seu Castelo visto do mundo.' },
+  ruina: { name: 'Ruínas antigas', description: 'Restos de um reino esquecido.' },
+  roca: { name: 'Roça abandonada', description: 'Fonte de Comida.' },
+  garimpo: { name: 'Garimpo de ouro', description: 'Fonte de Ouro.' },
+  acampamento: { name: 'Acampamento de saqueadores', description: 'Saqueadores de olho nos viajantes.' },
+  anta: { name: 'Anta', description: 'Criatura mansa dos campos.' },
+  queixada: { name: 'Queixada', description: 'Anda em bando e não foge.' },
+  loboGuara: { name: 'Lobo-guará', description: 'Caçador solitário do cerrado.' },
+  onca: { name: 'Onça-pintada', description: 'A fera mais forte destas terras.' },
+  bot: { name: 'Base inimiga', description: 'Base inimiga (Bot).' },
+};
+
+export type RegionId = 'campo' | 'serra' | 'mata' | 'cerrado' | 'chapada';
+
+export const REGION_NAMES: Record<RegionId, string> = {
+  campo: 'Campos Gerais',
+  serra: 'Serra da Pedra Alta',
+  mata: 'Mata das Araucárias',
+  cerrado: 'Cerrado do Ipê',
+  chapada: 'Chapada Seca',
+};
+
+export function getRegion(x: number, z: number): RegionId {
+  const wobbleX = Math.sin(z / 95) * 45;
+  const wobbleZ = Math.sin(x / 110) * 45;
+  if (z + wobbleZ < -250) return 'serra';
+  if (x + wobbleX < -250) return 'mata';
+  if (x + wobbleX > 250) return 'cerrado';
+  if (z + wobbleZ > 290) return 'chapada';
+  return 'campo';
+}
+
+export function getWorldCoords(x: number, z: number): { x: number; y: number } {
+  return {
+    x: Math.round((x + WORLD_HALF) / WORLD_TILE),
+    y: Math.round((z + WORLD_HALF) / WORLD_TILE),
+  };
+}
+
+export const WORLD_GROUND_COLOR: RGB = KPAL.grassOpen;
+
+const GROUND_TONES: Record<RegionId, RGB[]> = {
+  campo: [KPAL.grassVillage, KPAL.grassVillage],
+  serra: [KPAL.grassVillage, KPAL.grassForest],
+  mata: [KPAL.grassForest, KPAL.grassVillage],
+  cerrado: [hex('#97bd52'), hex('#a6bd55')],
+  chapada: [hex('#b3b15c'), hex('#bfae62')],
+};
+
+// ---------------------------------------------------------------------------
+// Modelos (construídos na origem, apoiados em y = 0, frente para +Z)
+// ---------------------------------------------------------------------------
+
+/** Peças em pé: cilindro (size = [d, h, d]). */
+function round(
+  b: PartBuilder,
+  name: string,
+  x: number,
+  baseY: number,
+  z: number,
+  d: number,
+  h: number,
+  color: RGB
+): void {
+  b.boxOn(name, x, baseY, z, d, h, d, color, 'smoothPlastic', { shape: 'cylinder' });
+}
+
+function ball(b: PartBuilder, name: string, x: number, y: number, z: number, d: number, color: RGB): void {
+  b.box(name, x, y, z, d, d, d, color, 'smoothPlastic', { shape: 'ball' });
+}
+
+function block(
+  b: PartBuilder,
+  name: string,
+  x: number,
+  baseY: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  color: RGB,
+  yaw = 0
+): void {
+  b.boxOn(name, x, baseY, z, sx, sy, sz, color, 'smoothPlastic', yaw ? { rotation: [0, yaw, 0] } : undefined);
+}
+
+function wedge(
+  b: PartBuilder,
+  name: string,
+  x: number,
+  baseY: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  color: RGB,
+  yaw = 0
+): void {
+  b.boxOn(name, x, baseY, z, sx, sy, sz, color, 'smoothPlastic', {
+    shape: 'wedge',
+    rotation: yaw ? [0, yaw, 0] : undefined,
+  });
+}
+
+/**
+ * Pirâmide de quatro CornerWedgeParts (ponta no canto +X, -Z de cada uma),
+ * cada quadrante girado 90° em volta do mesmo topo.
+ */
+function pyramid(
+  b: PartBuilder,
+  name: string,
+  x: number,
+  baseY: number,
+  z: number,
+  halfSize: number,
+  height: number,
+  color: RGB,
+  turn: number
+): void {
+  for (let i = 0; i < 4; i++) {
+    const a = turn + (i * Math.PI) / 2;
+    const ox = -halfSize / 2;
+    const oz = halfSize / 2;
+    b.boxOn(
+      name,
+      x + ox * Math.cos(a) + oz * Math.sin(a),
+      baseY,
+      z - ox * Math.sin(a) + oz * Math.cos(a),
+      halfSize,
+      height,
+      halfSize,
+      color,
+      'smoothPlastic',
+      { rotation: [0, a, 0] }
+    );
+    (b.parts[b.parts.length - 1] as WorldPart).corner = true;
+  }
+}
+
+/** Tons das montanhas: pedra cinza quente (mais fria na serra, mais quente na chapada) e topo quase branco. */
+const PEDRA = {
+  azul: hex('#8b867f'),
+  azulClara: hex('#a6a199'),
+  quente: hex('#ab9b88'),
+  quenteClara: hex('#c4b6a2'),
+  quenteEscura: hex('#928272'),
+  creme: hex('#d8d4ca'),
+  cremeClaro: hex('#e4e1d8'),
+  neve: hex('#eae8e1'),
+};
+
+/**
+ * Bloco de rocha com o topo claro chanfrado: corpo, tampa, tampa girada (o contorno
+ * vira um polígono, não um quadrado) e um contraforte inclinado na frente.
+ */
+function crag(
+  b: PartBuilder,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  h: number,
+  yaw: number,
+  side: RGB,
+  sideLight: RGB
+): void {
+  const small = Math.min(w, d);
+  block(b, 'MtnBloco', x, -1, z, w, h, d, side, yaw);
+  block(b, 'MtnTopo', x, h - 1, z, w + 0.8, 2.4, d + 0.8, PEDRA.creme, yaw);
+  block(b, 'MtnTopo', x, h - 1.1, z, small * 0.86, 2.3, small * 0.86, PEDRA.creme, yaw + Math.PI / 4);
+  block(b, 'MtnTopo', x, h + 1.4, z, w * 0.74, 1.1, d * 0.74, PEDRA.cremeClaro, yaw);
+  const out = d / 2 + 1.6;
+  wedge(
+    b,
+    'MtnEncosta',
+    x + Math.sin(yaw) * out,
+    -1,
+    z + Math.cos(yaw) * out,
+    w * 0.55,
+    h * 0.55,
+    3.4,
+    sideLight,
+    yaw + Math.PI
+  );
+}
+
+/** Montanha de picos em pirâmide, com a ponta clara nos mais altos. */
+function peaks(b: PartBuilder, rock: RGB, light: RGB, dark: RGB): void {
+  round(b, 'MtnPe', 0, -0.45, 0, 44, 0.7, hex('#7bb04f'));
+  round(b, 'MtnPe', 2, -0.3, -1, 34, 0.8, hex('#93a95a'));
+  pyramid(b, 'MtnCrista', 0, -1, 0, 17, 25, rock, 0.3);
+  pyramid(b, 'MtnCrista', -11, -1, 6, 11, 14, dark, -0.4);
+  pyramid(b, 'MtnCrista', 11, -1, 5, 10, 12, light, 0.9);
+  pyramid(b, 'MtnCrista', 6, -1, -9, 13, 18, dark, 0.1);
+  // A ponta é a mesma pirâmide reduzida ao terço de cima, um pouco maior para não piscar
+  const tip = 0.3;
+  pyramid(b, 'MtnPico', 0, -1 + 25 * (1 - tip), 0, 17 * tip + 0.25, 25 * tip + 0.3, PEDRA.neve, 0.3);
+  pyramid(b, 'MtnPico', 6, -1 + 18 * (1 - tip), -9, 13 * tip + 0.2, 18 * tip + 0.25, PEDRA.neve, 0.1);
+}
+
+/** Telhado de duas águas (duas rampas), com a água da frente mais clara. */
+function gable(
+  b: PartBuilder,
+  x: number,
+  baseY: number,
+  z: number,
+  width: number,
+  depth: number,
+  height: number,
+  front: RGB,
+  back: RGB
+): void {
+  wedge(b, 'Telhado', x, baseY, z + depth / 4, width, height, depth / 2, front, Math.PI);
+  wedge(b, 'Telhado', x, baseY, z - depth / 4, width, height, depth / 2, back);
+}
+
+/** Janelas na face da frente (acendem de noite). */
+function windowRow(b: PartBuilder, xs: number[], baseY: number, z: number): void {
+  for (const x of xs) block(b, 'Janela', x, baseY, z, 1.5, 2.2, 0.3, KPAL.windowDark);
+}
+
+function flag(b: PartBuilder, x: number, baseY: number, z: number, height: number, color: RGB): void {
+  round(b, 'Mastro', x, baseY, z, 0.5, height, KPAL.oakDark);
+  block(b, 'Bandeira', x + 2.2, baseY + height - 2.8, z, 4, 2.6, 0.35, color);
+}
+
+function banner(b: PartBuilder, x: number, top: number, z: number): void {
+  block(b, 'Estandarte', x, top - 4.4, z, 2.2, 4.4, 0.25, KPAL.royalBlue);
+  block(b, 'Estandarte', x, top, z, 2.7, 0.45, 0.4, KPAL.gold);
+}
+
+function crown(b: PartBuilder, x: number, baseY: number, z: number, width: number): void {
+  block(b, 'Coroa', x, baseY, z, width, 0.9, 0.5, KPAL.gold);
+  for (const side of [-0.4, 0, 0.4]) {
+    block(b, 'Coroa', x + side * width, baseY + 0.9, z, width * 0.18, side ? 1.1 : 1.6, 0.5, KPAL.goldBright);
+  }
+}
+
+/** Ameias em volta do topo de um corpo de pedra. */
+function merlons(
+  b: PartBuilder,
+  x: number,
+  baseY: number,
+  z: number,
+  width: number,
+  depth: number,
+  color: RGB
+): void {
+  for (const k of [-0.5, -0.17, 0.17, 0.5]) {
+    for (const side of [-1, 1]) {
+      block(b, 'Ameia', x + k * (width - 1.4), baseY, z + (side * (depth - 0.8)) / 2, 1.4, 1.2, 0.8, color);
+    }
+  }
+  for (const side of [-1, 1]) {
+    block(b, 'Ameia', x + (side * (width - 0.8)) / 2, baseY, z, 0.8, 1.2, 1.6, color);
+  }
+}
+
+/** Bicho de quatro patas, olhando para +Z. */
+function legs(
+  b: PartBuilder,
+  halfW: number,
+  halfL: number,
+  h: number,
+  thick: number,
+  color: RGB
+): void {
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      block(b, 'Perna', sx * halfW, 0, sz * halfL, thick, h, thick, color);
+    }
+  }
+}
+
+const EYE = hex('#1d1712');
+const WHITE = hex('#f7f2e6');
+
+const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
+  pinheiro(b) {
+    round(b, 'Tronco', 0, 0, 0, 1.4, 3, KPAL.trunkMid);
+    // Discos cada vez menores: de cima e de lado, lê como um pinheiro
+    round(b, 'Copa', 0, 2.6, 0, 8, 2.2, KPAL.pineDark);
+    round(b, 'Copa', 0, 4.8, 0, 6.2, 2.2, KPAL.pineMid);
+    round(b, 'Copa', 0, 7, 0, 4.4, 2.2, KPAL.pineDark);
+    round(b, 'Copa', 0, 9.2, 0, 2.6, 2, KPAL.pineMid);
+    ball(b, 'Copa', 0, 11.6, 0, 1.4, KPAL.pineLight);
+  },
+  capim(b) {
+    const blade = hex('#5da843');
+    wedge(b, 'Capim', 0, 0, 0, 0.5, 1.5, 0.9, blade);
+    wedge(b, 'Capim', 0.8, 0, 0.3, 0.5, 1.1, 0.8, KPAL.grassBright, 1.9);
+    wedge(b, 'Capim', -0.6, 0, 0.6, 0.5, 1.2, 0.8, blade, 4.1);
+  },
+  araucaria(b) {
+    round(b, 'Tronco', 0, 0, 0, 1.5, 12, KPAL.trunkDark);
+    round(b, 'Galho', 0, 8.2, 0, 5.6, 0.9, KPAL.pineDark);
+    round(b, 'Copa', 0, 11.2, 0, 10.5, 1.4, KPAL.pineDark);
+    round(b, 'Copa', 0, 12.6, 0, 7.4, 1.3, KPAL.pineMid);
+    round(b, 'Copa', 0, 13.9, 0, 3.6, 1.2, KPAL.pineLight);
+  },
+  ipe(b) {
+    round(b, 'Tronco', 0, 0, 0, 1.3, 6, KPAL.trunkLight);
+    ball(b, 'Flor', 0, 8, 0, 6.4, hex('#f2c230'));
+    ball(b, 'Flor', 2.6, 7, 0.6, 4.2, hex('#e5a81c'));
+    ball(b, 'Flor', -2.1, 9.2, -0.8, 4.4, hex('#ffd84a'));
+  },
+  arvore(b) {
+    round(b, 'Tronco', 0, 0, 0, 1.4, 4.8, KPAL.trunkMid);
+    ball(b, 'Copa', 0, 6.8, 0, 6.6, KPAL.oakCanopyMid);
+    ball(b, 'Copa', 1.8, 8.4, 0.8, 4.2, KPAL.oakCanopyLight);
+    ball(b, 'Copa', -2, 6, -0.6, 4, KPAL.oakCanopyDark);
+  },
+  cerrado(b) {
+    block(b, 'Tronco', 0, 0, 0, 1.1, 4.2, 1.1, KPAL.trunkDark, 0.5);
+    block(b, 'Tronco', 0.9, 3.4, 0, 0.9, 3.2, 0.9, KPAL.trunkDark, 0.9);
+    round(b, 'Copa', -0.8, 4.2, 0.4, 4.6, 1.4, hex('#7f9a3c'));
+    round(b, 'Copa', 1.2, 6.4, -0.2, 5.6, 1.6, hex('#93ad44'));
+  },
+  moita(b) {
+    ball(b, 'Moita', 0, 1, 0, 2.8, KPAL.shrubDark);
+    ball(b, 'Moita', 1.6, 0.8, 0.5, 2, KPAL.shrubMid);
+  },
+  pedra(b) {
+    block(b, 'Pedra', 0, -0.3, 0, 2.6, 1.8, 2.2, KPAL.rockWarm, 0.6);
+    block(b, 'Pedra', 2, -0.3, 0.8, 1.4, 1.1, 1.4, KPAL.rockLight, 1.1);
+  },
+  pedrao(b) {
+    block(b, 'Pedra', 0, -0.5, 0, 6, 4.2, 5, KPAL.rockWarm, 0.4);
+    block(b, 'Pedra', 0.6, 3.2, -0.4, 3.8, 2.4, 3.2, KPAL.rockLight, 0.9);
+    wedge(b, 'Pedra', -0.4, -0.3, 3.4, 4.2, 2.8, 2.4, KPAL.rockDark, Math.PI);
+    block(b, 'Pedra', 4.4, -0.3, 1.2, 2.4, 1.8, 2.4, KPAL.rockLight, 0.2);
+  },
+  flores(b) {
+    round(b, 'Folha', 0, 0, 0, 4.4, 0.18, KPAL.flowerLeaf);
+    ball(b, 'Flor', -0.9, 0.5, 0.2, 0.9, KPAL.flowerGold);
+    ball(b, 'Flor', 0.8, 0.5, -0.7, 0.8, KPAL.flowerWhite);
+    ball(b, 'Flor', 0.5, 0.5, 1, 0.8, KPAL.flowerCoral);
+  },
+  montanha(b) {
+    peaks(b, PEDRA.quente, PEDRA.quenteClara, PEDRA.quenteEscura);
+  },
+  picoAzul(b) {
+    peaks(b, PEDRA.azulClara, hex('#b8b3aa'), PEDRA.azul);
+  },
+  falesia(b) {
+    round(b, 'MtnPe', 0, -0.45, 0, 44, 0.7, hex('#7bb04f'));
+    crag(b, -10, 2, 17, 15, 17, 0.25, PEDRA.azul, PEDRA.azulClara);
+    crag(b, 6, -4, 19, 17, 27, -0.15, PEDRA.azul, PEDRA.azulClara);
+    crag(b, 14, 8, 11, 11, 11, 0.6, PEDRA.azulClara, hex('#b8b3aa'));
+    crag(b, -4, -13, 15, 13, 22, 0.5, PEDRA.azulClara, hex('#b8b3aa'));
+  },
+  plato(b) {
+    round(b, 'MtnPe', 0, -0.45, 0, 38, 0.7, hex('#7bb04f'));
+    crag(b, 1, 1, 24, 19, 12, 0.1, PEDRA.quente, PEDRA.quenteClara);
+    crag(b, -5, -4, 15, 13, 19, -0.35, PEDRA.quenteEscura, PEDRA.quente);
+    crag(b, 13, 8, 9, 9, 7, 0.7, PEDRA.quenteClara, hex('#d5c8b4'));
+    // Pinheirinhos no alto
+    for (const [px, pz, base] of [
+      [-7, -5, 21],
+      [-2, -2, 21],
+      [7, 4, 14],
+    ] as const) {
+      round(b, 'MtnMata', px, base, pz, 4.2, 1.6, hex('#2f7d45'));
+      round(b, 'MtnMata', px, base + 1.6, pz, 3, 1.5, hex('#38904f'));
+      round(b, 'MtnMata', px, base + 3.1, pz, 1.7, 1.4, hex('#45a35c'));
+    }
+  },
+  agulhas(b) {
+    round(b, 'MtnPe', 0, -0.45, 0, 30, 0.7, hex('#93a95a'));
+    pyramid(b, 'MtnCrista', 0, -1, 0, 8, 32, PEDRA.azul, 0.2);
+    pyramid(b, 'MtnCrista', -8, -1, 5, 6, 21, PEDRA.azulClara, -0.5);
+    pyramid(b, 'MtnCrista', 8, -1, 3, 5.5, 17, PEDRA.azul, 0.8);
+    pyramid(b, 'MtnCrista', 4, -1, -8, 7, 25, PEDRA.azulClara, 0.5);
+    pyramid(b, 'MtnPico', 0, -1 + 32 * 0.68, 0, 8 * 0.32 + 0.2, 32 * 0.32 + 0.25, PEDRA.cremeClaro, 0.2);
+    pyramid(b, 'MtnPico', 4, -1 + 25 * 0.68, -8, 7 * 0.32 + 0.2, 25 * 0.32 + 0.25, PEDRA.cremeClaro, 0.5);
+  },
+  penedos(b) {
+    crag(b, 0, 0, 7, 6, 4.5, 0.4, PEDRA.azulClara, hex('#b8b3aa'));
+    crag(b, 6.5, 3, 4.2, 4, 2.4, 1.1, PEDRA.azul, PEDRA.azulClara);
+    ball(b, 'MtnSeixo', -5, 1, 3.5, 3.6, PEDRA.cremeClaro);
+  },
+  morro(b) {
+    round(b, 'MtnMorro', 0, -0.4, 0, 30, 2.4, hex('#8cb556'));
+    round(b, 'MtnMorro', 1.5, 2, -1, 21, 2.4, hex('#a3bd5c'));
+    round(b, 'MtnMorro', 3, 4.4, -1.5, 12, 2.2, hex('#c2b56a'));
+  },
+  equipe(b) {
+    // Carroça de coleta com dois aldeões e a bandeira do reino (frente para +Z)
+    block(b, 'Carroca', 0, 1.1, -1.2, 3.4, 0.6, 4.2, KPAL.oakMid);
+    block(b, 'Carroca', -1.55, 1.7, -1.2, 0.3, 0.9, 4.2, hex('#8a5a34'));
+    block(b, 'Carroca', 1.55, 1.7, -1.2, 0.3, 0.9, 4.2, hex('#8a5a34'));
+    block(b, 'Carga', 0, 1.7, -1.6, 2.4, 1.3, 2.6, hex('#d9b45a'));
+    for (const x of [-1.95, 1.95]) block(b, 'Roda', x, 0, -1.6, 0.5, 1.9, 1.9, hex('#3d3428'));
+    for (const x of [-1, 1]) {
+      block(b, 'Aldeao', x, 0, 2.3, 1.1, 2, 0.9, hex('#c94f3d'));
+      ball(b, 'Aldeao', x, 2.65, 2.3, 1.15, hex('#e6b48a'));
+      round(b, 'Aldeao', x, 3.05, 2.3, 1.7, 0.3, hex('#d9b45a'));
+    }
+    block(b, 'Mastro', 0, 1.7, -3, 0.25, 4, 0.25, hex('#5a4630'));
+    block(b, 'Bandeira', 0.85, 4.4, -3, 1.7, 1.2, 0.18, hex('#2f63b8'));
+  },
+  tropa(b) {
+    // Três soldados com lança e a bandeira do reino (frente para +Z)
+    for (const [x, z] of [
+      [-1.5, 1.6],
+      [1.5, 1.6],
+      [0, -0.6],
+    ]) {
+      block(b, 'Soldado', x, 0, z, 1.1, 2.1, 0.9, hex('#2f63b8'));
+      ball(b, 'Soldado', x, 2.75, z, 1.15, hex('#e6b48a'));
+      round(b, 'Soldado', x, 3.15, z, 1.35, 0.55, hex('#aeb6bd'));
+      block(b, 'Lanca', x + 0.75, 0, z, 0.18, 4.4, 0.18, hex('#5a4630'));
+      pyramid(b, 'Lanca', x + 0.75, 4.4, z, 0.45, 0.8, hex('#cfd6dc'), 0);
+    }
+    block(b, 'Mastro', 0, 0, -2.8, 0.25, 5.8, 0.25, hex('#5a4630'));
+    block(b, 'Bandeira', 0.95, 4.3, -2.8, 1.9, 1.4, 0.18, hex('#2f63b8'));
+  },
+  // Bases Bot: os mesmos cinco castelos, em vermelho e ferro, para ler como inimigo
+  bot1(b) {
+    enemyCastle(b, 'cidade1');
+  },
+  bot2(b) {
+    enemyCastle(b, 'cidade2');
+  },
+  bot3(b) {
+    enemyCastle(b, 'cidade3');
+  },
+  bot4(b) {
+    enemyCastle(b, 'cidade4');
+  },
+  bot5(b) {
+    enemyCastle(b, 'cidade5');
+  },
+  // O seu reino: cinco versões, uma a cada 5 níveis, sem torres nos cantos.
+  // Mesma família do Castelo da vila: paredes claras e telhado palha, telha, azul, verde e dourado.
+  cidade1(b) {
+    round(b, 'Patio', 0, -0.2, 0, 20, 0.6, KPAL.pathBase);
+    block(b, 'Casa', 0, 0.4, -0.5, 11, 5.6, 8, KPAL.plaster);
+    for (const sx of [-5.4, 5.4]) block(b, 'Esteio', sx, 0.4, 3.6, 0.9, 5.8, 0.9, KPAL.oakDark);
+    gable(b, 0, 6, -0.5, 13, 10.4, 5.4, KPAL.thatchBright, KPAL.thatchDark);
+    block(b, 'Cumeeira', 0, 11, -0.5, 13.4, 0.6, 0.8, KPAL.thatchShade);
+    block(b, 'Porta', 0, 0.4, 3.6, 2.6, 3.8, 0.3, KPAL.oakDark);
+    windowRow(b, [-3.4, 3.4], 2.4, 3.55);
+    block(b, 'Chamine', 3.6, 6, -2.4, 1.6, 5.4, 1.6, KPAL.stoneDark);
+    flag(b, -9, 0.4, 0.5, 10, KPAL.royalBlueLight);
+    block(b, 'Lenha', 7.2, 0.4, 1.4, 1.6, 1.4, 3.6, KPAL.trunkMid);
+  },
+  cidade2(b) {
+    round(b, 'Patio', 0, -0.2, 0, 25, 0.6, KPAL.apronStone);
+    block(b, 'Base', -1.5, 0.4, -0.5, 14, 4.4, 10, KPAL.stoneLight);
+    block(b, 'Andar', -1.5, 4.8, -0.5, 13.4, 5, 9.4, KPAL.plasterShade);
+    block(b, 'Friso', -1.5, 4.6, -0.5, 14.4, 0.6, 10.4, KPAL.oakDark);
+    gable(b, -1.5, 9.8, -0.5, 15.6, 12, 6.2, KPAL.shingleLight, KPAL.shingleDark);
+    block(b, 'Cumeeira', -1.5, 15.6, -0.5, 16, 0.7, 0.9, KPAL.oakDark);
+    block(b, 'Anexo', 7.8, 0.4, -1.2, 5.6, 5, 7, KPAL.plasterShade);
+    gable(b, 7.8, 5.4, -1.2, 6.8, 8.4, 3.6, KPAL.shingleLight, KPAL.shingleDark);
+    block(b, 'Porta', -1.5, 0.4, 4.6, 3, 4, 0.3, KPAL.oakDark);
+    block(b, 'Toldo', -1.5, 4.4, 5.6, 4.6, 0.5, 2, KPAL.shingleDark);
+    for (const sx of [-3.5, 0.5]) block(b, 'Esteio', sx, 0.4, 6.3, 0.5, 4, 0.5, KPAL.oakDark);
+    windowRow(b, [-5.6, 2.6], 1.8, 4.55);
+    windowRow(b, [-5.4, -1.5, 2.4], 6.4, 4.25);
+    windowRow(b, [7.8], 2.2, 2.35);
+    block(b, 'Chamine', 2.6, 9.8, -3.4, 1.8, 6, 1.8, KPAL.stoneDark);
+    flag(b, -11, 0.4, 1.5, 13, KPAL.royalBlueLight);
+  },
+  cidade3(b) {
+    round(b, 'Patio', 0, -0.2, 0, 31, 0.8, KPAL.apronStone);
+    block(b, 'Base', 0, 0.6, -1, 25, 1.8, 15, KPAL.stoneDark);
+    block(b, 'Corpo', 0, 2.4, -1.5, 13, 10, 11, KPAL.stoneLight);
+    merlons(b, 0, 12.4, -1.5, 13, 11, KPAL.stoneLight);
+    block(b, 'Andar', 0, 12.4, -1.8, 9.4, 4.6, 7.6, KPAL.plaster);
+    gable(b, 0, 17, -1.8, 11.4, 10, 6.4, KPAL.citadelRoofLight, KPAL.citadelRoofMid);
+    block(b, 'Cumeeira', 0, 23, -1.8, 11.8, 0.7, 0.9, KPAL.gold);
+    for (const sx of [-9, 9]) {
+      block(b, 'Ala', sx, 2.4, -1.5, 6, 6.4, 9, KPAL.stoneLight);
+      block(b, 'Friso', sx, 8.8, -1.5, 6.6, 0.6, 9.6, KPAL.stoneDark);
+      gable(b, sx, 9.4, -1.5, 6.6, 10.4, 4.4, KPAL.citadelRoofLight, KPAL.citadelRoofMid);
+      windowRow(b, [sx], 4.6, 3.05);
+    }
+    block(b, 'Escada', 0, 0.6, 7.4, 5.6, 1, 2.4, KPAL.stoneLight);
+    block(b, 'Porta', 0, 2.4, 4.1, 4, 5.4, 0.4, KPAL.oakDark);
+    block(b, 'Arco', 0, 7.8, 4.2, 5.2, 0.8, 0.6, KPAL.stoneDeep);
+    crown(b, 0, 9.2, 4.3, 3.4);
+    windowRow(b, [-4.4, 4.4], 6.4, 4.05);
+    windowRow(b, [-2.4, 2.4], 13.6, 2.05);
+    flag(b, 0, 23, -1.8, 8, KPAL.royalBlueLight);
+  },
+  cidade4(b) {
+    round(b, 'Patio', 0, -0.2, 0, 36, 0.9, KPAL.stoneMid);
+    round(b, 'Patio', 0, 0.7, -0.5, 32, 0.9, KPAL.apronStone);
+    block(b, 'Base', 0, 1.6, -1.5, 28, 2.2, 16, KPAL.stoneDeep);
+    block(b, 'Corpo', 0, 3.8, -2, 15, 11.6, 12, KPAL.stoneLight);
+    block(b, 'Friso', 0, 15.4, -2, 16.2, 0.8, 13.2, KPAL.gold);
+    block(b, 'Andar', 0, 16.2, -2.2, 12, 5.6, 9.6, KPAL.plaster);
+    gable(b, 0, 21.8, -2.2, 14.4, 12, 6.8, KPAL.citadelRoofLight, KPAL.citadelRoofMid);
+    // Lanterna central com telhado de quatro águas
+    block(b, 'Lanterna', 0, 25.4, -2.2, 5, 6, 5, KPAL.plaster);
+    windowRow(b, [0], 28.6, 0.35);
+    block(b, 'Friso', 0, 31.4, -2.2, 6, 0.6, 6, KPAL.gold);
+    pyramid(b, 'Telhado', 0, 32, -2.2, 3.6, 6, KPAL.citadelRoofMid, 0);
+    for (const sx of [-10.6, 10.6]) {
+      block(b, 'Ala', sx, 3.8, -2, 7, 8.4, 10.4, KPAL.stoneLight);
+      block(b, 'Friso', sx, 12.2, -2, 7.8, 0.7, 11.2, KPAL.stoneDark);
+      gable(b, sx, 12.9, -2, 7.8, 12, 5.6, KPAL.citadelRoofLight, KPAL.citadelRoofMid);
+      ball(b, 'Remate', sx, 19, -2, 1.2, KPAL.goldBright);
+      windowRow(b, [sx], 6.6, 3.25);
+      banner(b, sx, 10.6, 3.3);
+    }
+    for (const [y, z] of [
+      [0.7, 14.6],
+      [1.6, 12.4],
+      [2.6, 10.2],
+    ]) {
+      block(b, 'Escada', 0, y, z - 3, 7, 1.1, 2.4, KPAL.stoneLight);
+    }
+    block(b, 'Porta', 0, 3.8, 4.1, 4.8, 6.4, 0.4, KPAL.oakDark);
+    block(b, 'Arco', 0, 10.2, 4.2, 6.2, 0.9, 0.6, KPAL.gold);
+    crown(b, 0, 11.6, 4.3, 4);
+    windowRow(b, [-5.2, 5.2], 8, 4.05);
+    windowRow(b, [-3.4, 3.4], 17.8, 2.65);
+    flag(b, 0, 38, -2.2, 6, KPAL.royalBlueLight);
+  },
+  cidade5(b) {
+    const white = hex('#e9e2d2');
+    round(b, 'Patio', 0, -0.2, 0, 42, 1, KPAL.stoneDark);
+    round(b, 'Patio', 0, 0.8, -0.5, 37, 1.1, KPAL.stoneLight);
+    round(b, 'Patio', 0, 1.9, -1, 33, 0.5, KPAL.apronStone);
+    block(b, 'Base', 0, 2.4, -2.5, 31, 2.4, 17, KPAL.stoneDeep);
+    block(b, 'Friso', 0, 4.8, -2.5, 31.6, 0.5, 17.6, KPAL.gold);
+    block(b, 'Corpo', 0, 5.3, -3.5, 17, 12.6, 13, white);
+    block(b, 'Friso', 0, 17.9, -3.5, 18.4, 0.9, 14.4, KPAL.gold);
+    merlons(b, 0, 18.8, -3.5, 17.6, 13.6, white);
+    block(b, 'Andar', 0, 18.8, -3.8, 13, 7, 10, white);
+    gable(b, 0, 25.8, -3.8, 15.6, 12.6, 7.4, KPAL.citadelRoofMid, KPAL.citadelRoofDark);
+    // Grande agulha central: dois corpos e telhado alto
+    block(b, 'Lanterna', 0, 29.4, -3.8, 7, 8, 7, white);
+    block(b, 'Friso', 0, 37.4, -3.8, 8.2, 0.8, 8.2, KPAL.gold);
+    windowRow(b, [-1.6, 1.6], 33.6, -0.25);
+    pyramid(b, 'Telhado', 0, 38.2, -3.8, 4.8, 9, KPAL.citadelRoofMid, 0);
+    ball(b, 'Remate', 0, 47.6, -3.8, 1.8, KPAL.goldBright);
+    for (const sx of [-12, 12]) {
+      block(b, 'Ala', sx, 5.3, -3.5, 7.6, 10, 11.4, white);
+      block(b, 'Friso', sx, 15.3, -3.5, 8.6, 0.8, 12.4, KPAL.gold);
+      gable(b, sx, 16.1, -3.5, 8.6, 13.4, 6.4, KPAL.citadelRoofMid, KPAL.citadelRoofDark);
+      flag(b, sx, 22.5, -3.5, 7, KPAL.royalBlueLight);
+      windowRow(b, [sx - 1.8, sx + 1.8], 9, 2.25);
+      banner(b, sx, 13.8, 2.3);
+      // Braseiros na entrada: acesos de noite
+      round(b, 'Braseiro', sx * 0.6, 2.4, 11.5, 1.4, 3, KPAL.iron);
+      ball(b, 'Fogo', sx * 0.6, 6, 11.5, 1.8, KPAL.lavaOrange);
+      ball(b, 'Fogo', sx * 0.6, 7, 11.5, 0.9, KPAL.flameCore);
+    }
+    for (const [y, z] of [
+      [0.8, 16.4],
+      [1.9, 14],
+      [3, 11.6],
+      [4.1, 9.2],
+    ]) {
+      block(b, 'Escada', 0, y, z - 1.5, 8.4, 1.2, 2.6, white);
+    }
+    block(b, 'Portico', 0, 5.3, 4.2, 9, 8.6, 2.2, KPAL.stoneLight);
+    block(b, 'Porta', 0, 5.3, 5.45, 5, 6.6, 0.4, KPAL.oakDark);
+    block(b, 'Arco', 0, 11.9, 5.5, 6.4, 0.9, 0.5, KPAL.gold);
+    gable(b, 0, 13.9, 4.2, 10.4, 3.6, 3, KPAL.citadelRoofMid, KPAL.citadelRoofDark);
+    crown(b, 0, 19.6, 3.4, 4.6);
+    windowRow(b, [-6.2, 6.2], 10, 3.05);
+    windowRow(b, [-3.8, 0, 3.8], 21, 1.25);
+  },
+  ruina(b) {
+    block(b, 'Ruina', -4, 0, -3, 7, 5.4, 2, KPAL.stoneMid);
+    block(b, 'Ruina', -6.4, 5.4, -3, 2.2, 2.2, 2, KPAL.stoneLight);
+    block(b, 'Ruina', 3.6, 0, -3.4, 4, 2.6, 2, KPAL.stoneDark);
+    block(b, 'Ruina', -7, 0, 1.4, 2, 3.4, 6, KPAL.stoneMid);
+    round(b, 'Coluna', 5.6, 0, 2, 2.2, 7.4, KPAL.stoneLight);
+    round(b, 'Coluna', 5.6, 7.4, 2, 3, 0.8, KPAL.stoneMid);
+    round(b, 'Coluna', 0.4, 0, 3.6, 2.2, 3.2, KPAL.stoneLight);
+    block(b, 'Entulho', -1.6, -0.2, 0.6, 2.6, 1.6, 2, KPAL.stoneDark, 0.7);
+    block(b, 'Entulho', 2.6, -0.2, 0, 1.6, 1.1, 1.6, KPAL.stoneLight, 0.3);
+    round(b, 'Musgo', -4, 5.3, -3, 2.6, 0.5, KPAL.mossPatch);
+  },
+  roca(b) {
+    block(b, 'Terra', 2, -0.2, 2, 14, 0.5, 11, KPAL.soilFarm);
+    for (let row = 0; row < 4; row++) {
+      block(b, 'Trigo', 2, 0.3, -2 + row * 2.6, 12, 1.5, 1, row % 2 ? KPAL.wheatLight : KPAL.wheatGold);
+    }
+    block(b, 'Casa', -7.5, 0, -2, 6, 4.6, 6, KPAL.plasterShade);
+    wedge(b, 'Telhado', -7.5, 4.6, -0.3, 7, 3, 3.4, KPAL.clayMid, Math.PI);
+    wedge(b, 'Telhado', -7.5, 4.6, -3.7, 7, 3, 3.4, KPAL.clayDark);
+    block(b, 'Porta', -7.5, 0, 1.1, 1.8, 2.8, 0.3, KPAL.oakDark);
+    for (const [fx, fz] of [
+      [-5, 7.8],
+      [0, 7.8],
+      [5, 7.8],
+      [9.2, 7.8],
+      [9.2, 2],
+      [9.2, -3.6],
+    ]) {
+      block(b, 'Cerca', fx, 0, fz, 0.7, 2.2, 0.7, KPAL.oakMid);
+    }
+  },
+  garimpo(b) {
+    block(b, 'Rocha', -3, -0.4, -4, 11, 6.6, 7, KPAL.rockDark, 0.3);
+    block(b, 'Rocha', -3.6, 6, -4.4, 6.4, 3.2, 5, KPAL.rockWarm, 0.7);
+    block(b, 'Boca', -3, 0, -0.6, 4.4, 4.2, 0.8, EYE, 0.3);
+    block(b, 'Viga', -5.6, 0, 0.4, 0.9, 5, 0.9, KPAL.oakMid);
+    block(b, 'Viga', -0.4, 0, -1.2, 0.9, 5, 0.9, KPAL.oakMid);
+    block(b, 'Viga', -3, 5, -0.4, 7.2, 0.9, 1.1, KPAL.oakDark, 0.3);
+    block(b, 'Carrinho', 4.6, 1, 2.6, 4.2, 2, 3, KPAL.oakLight);
+    round(b, 'Roda', 3.2, 0, 4.2, 1.6, 1.2, KPAL.iron);
+    round(b, 'Roda', 6, 0, 4.2, 1.6, 1.2, KPAL.iron);
+    ball(b, 'Ouro', 3.8, 3.3, 2.4, 1.8, hex('#f4c534'));
+    ball(b, 'Ouro', 5.4, 3.2, 3, 1.5, hex('#ffdb58'));
+    ball(b, 'Ouro', 4.8, 3.6, 1.8, 1.3, hex('#e8b020'));
+    ball(b, 'Ouro', 8.4, 0.7, -0.6, 1.6, hex('#f4c534'));
+  },
+  acampamento(b) {
+    for (const [cx, cz, tone] of [
+      [-5, -2, KPAL.raiderRed],
+      [5, -3, KPAL.canvasCream],
+    ] as const) {
+      wedge(b, 'Tenda', cx, 0, cz + 2.4, 6.4, 5.4, 4.8, tone, Math.PI);
+      wedge(b, 'Tenda', cx, 0, cz - 2.4, 6.4, 5.4, 4.8, tone);
+    }
+    round(b, 'Fogueira', 0, 0, 4, 4, 0.6, KPAL.stoneDark);
+    ball(b, 'Fogo', 0, 1.4, 4, 2, KPAL.lavaOrange);
+    ball(b, 'Fogo', 0, 2.6, 4, 1.1, KPAL.flameCore);
+    round(b, 'Mastro', 0, 0, -5, 0.6, 10, KPAL.oakDark);
+    block(b, 'Bandeira', 2.2, 7, -5, 3.8, 2.8, 0.4, KPAL.raiderDark);
+  },
+  anta(b) {
+    const fur = hex('#7b6a5c');
+    const furDark = hex('#57493f');
+    legs(b, 1.5, 2.4, 2.4, 1.3, furDark);
+    block(b, 'Corpo', 0, 2, 0, 4.8, 3.8, 7.2, fur);
+    block(b, 'Cabeca', 0, 3.6, 4.4, 3, 3, 3, fur);
+    block(b, 'Focinho', 0, 3.2, 6.4, 1.8, 1.8, 1.6, furDark);
+    block(b, 'Focinho', 0, 2.4, 7.3, 1.2, 1.4, 1, furDark);
+    for (const s of [-1, 1]) {
+      block(b, 'Orelha', s * 1.1, 6.4, 3.8, 0.7, 1.2, 0.5, WHITE);
+      block(b, 'Olho', s * 1.52, 5.2, 5, 0.2, 0.5, 0.5, EYE);
+    }
+  },
+  queixada(b) {
+    const fur = hex('#4a3b34');
+    const furDark = hex('#2f2521');
+    legs(b, 1.4, 2, 1.8, 1, furDark);
+    block(b, 'Corpo', 0, 1.6, 0, 4.4, 3.6, 6, fur);
+    block(b, 'Crina', 0, 5, -0.2, 1.1, 1, 5.4, furDark);
+    block(b, 'Cabeca', 0, 2, 4, 3.2, 2.8, 2.8, fur);
+    block(b, 'Focinho', 0, 2, 5.9, 2, 1.6, 1.2, hex('#a98a7c'));
+    block(b, 'Queixo', 0, 1.6, 5.4, 2.4, 0.6, 1.2, WHITE);
+    for (const s of [-1, 1]) {
+      block(b, 'Presa', s * 1.2, 2, 6.2, 0.4, 1.4, 0.4, WHITE);
+      block(b, 'Orelha', s * 1.2, 4.7, 3.4, 0.8, 1.1, 0.6, furDark);
+      block(b, 'Olho', s * 1.62, 3.8, 4.6, 0.2, 0.5, 0.5, EYE);
+    }
+  },
+  loboGuara(b) {
+    const fur = hex('#d9712e');
+    const dark = hex('#2e2420');
+    legs(b, 1.1, 2.1, 4.4, 0.75, dark);
+    block(b, 'Corpo', 0, 4.2, 0, 3, 2.8, 6.2, fur);
+    block(b, 'Crina', 0, 6.6, 1.6, 1, 1.1, 2.6, dark);
+    block(b, 'Pescoco', 0, 5.6, 3.2, 2, 2.6, 1.8, fur);
+    block(b, 'Cabeca', 0, 7.4, 4, 2.6, 2.3, 2.4, fur);
+    block(b, 'Focinho', 0, 7.4, 5.9, 1.2, 1.1, 1.6, dark);
+    block(b, 'Papo', 0, 5.8, 4.2, 1.8, 1.4, 0.4, WHITE);
+    for (const s of [-1, 1]) {
+      block(b, 'Orelha', s * 0.95, 9.6, 3.6, 0.8, 2.1, 0.5, fur);
+      block(b, 'Olho', s * 1.32, 8.6, 4.6, 0.2, 0.45, 0.45, EYE);
+    }
+    block(b, 'Rabo', 0, 4.6, -4, 1.2, 1.2, 2.2, fur);
+    block(b, 'Rabo', 0, 3.9, -5.4, 1.1, 1.1, 1.4, WHITE);
+  },
+  onca(b) {
+    const fur = hex('#e8a532');
+    const spot = hex('#3a2a18');
+    legs(b, 1.6, 2.6, 2.8, 1.4, fur);
+    block(b, 'Corpo', 0, 2.6, 0, 4.6, 3.4, 8, fur);
+    block(b, 'Cabeca', 0, 4.4, 5, 3.8, 3.4, 3.2, fur);
+    block(b, 'Focinho', 0, 4.4, 6.9, 2.2, 1.5, 0.8, WHITE);
+    block(b, 'Nariz', 0, 5.6, 7.35, 0.9, 0.5, 0.3, spot);
+    for (const s of [-1, 1]) {
+      block(b, 'Orelha', s * 1.4, 7.8, 4.4, 1.1, 1.1, 0.7, spot);
+      block(b, 'Olho', s * 0.95, 6.4, 6.65, 0.6, 0.45, 0.2, EYE);
+      for (const [sz, sy] of [
+        [-2.6, 3.6],
+        [-0.8, 4.8],
+        [1.2, 3.8],
+        [2.8, 4.9],
+      ]) {
+        block(b, 'Pinta', s * 2.32, sy, sz, 0.12, 0.9, 0.9, spot);
+      }
+    }
+    for (const [sx, sz] of [
+      [-1, -2.8],
+      [0.9, -1],
+      [-0.7, 0.9],
+      [1.1, 2.6],
+    ]) {
+      block(b, 'Pinta', sx, 6, sz, 0.9, 0.12, 0.9, spot);
+    }
+    block(b, 'Rabo', 0, 4.6, -5, 1.1, 1.1, 2.4, fur);
+    block(b, 'Rabo', 0, 5.4, -6.6, 1, 1, 1.6, fur);
+    block(b, 'Rabo', 0, 6.2, -7.6, 0.9, 1.4, 0.9, spot);
+  },
+};
+
+/** Cores do seu reino trocadas pelas dos Bots. */
+const ENEMY_COLORS = new Map<string, RGB>(
+  (
+    [
+      [KPAL.royalBlue, hex('#9e2b25')],
+      [KPAL.royalBlueLight, hex('#d8453a')],
+      [KPAL.citadelRoofLight, hex('#b5443a')],
+      [KPAL.citadelRoofMid, hex('#93302a')],
+      [KPAL.citadelRoofDark, hex('#6d221f')],
+      [KPAL.shingleLight, hex('#8e3a30')],
+      [KPAL.shingleDark, hex('#672a25')],
+      [KPAL.thatchBright, hex('#8a4a36')],
+      [KPAL.thatchDark, hex('#6e3426')],
+      [KPAL.thatchShade, hex('#452119')],
+      [KPAL.gold, hex('#3b3431')],
+      [KPAL.goldBright, hex('#575049')],
+      [KPAL.pathBase, hex('#8f6f4c')],
+      [KPAL.apronStone, hex('#8d8378')],
+      [KPAL.stoneLight, hex('#9d9488')],
+      [KPAL.plaster, hex('#a99c90')],
+      [KPAL.plasterShade, hex('#968a80')],
+      [hex('#e9e2d2'), hex('#b3a695')],
+    ] as Array<[RGB, RGB]>
+  ).map(([from, to]) => [from.join(','), to])
+);
+
+function enemyCastle(b: PartBuilder, model: 'cidade1' | 'cidade2' | 'cidade3' | 'cidade4' | 'cidade5'): void {
+  const start = b.parts.length;
+  PREFAB_BUILDERS[model](b);
+  for (const part of b.parts.slice(start)) {
+    part.color = ENEMY_COLORS.get(part.color.join(',')) ?? part.color;
+  }
+}
+
+export const WORLD_PREFABS = Object.fromEntries(
+  (Object.keys(PREFAB_BUILDERS) as PrefabKey[]).map((key) => {
+    const b = new PartBuilder();
+    PREFAB_BUILDERS[key](b);
+    // O seu castelo usa a cor de telhado e bandeira da faixa de nível
+    const tier = /^cidade([1-5])$/.exec(key)?.[1];
+    if (tier) applyCastleTheme(b.parts, Number(tier) as CastleTier);
+    return [key, b.parts];
+  })
+) as Record<PrefabKey, WorldPart[]>;
+
+/** Escala em que cada lugar aparece (criaturas maiores para ler bem de cima). */
+export const PLACE_SCALE: Record<PlaceKind, number> = {
+  cidade: 1,
+  ruina: 1,
+  roca: 1,
+  garimpo: 1,
+  acampamento: 1,
+  anta: 1.25,
+  queixada: 1.25,
+  loboGuara: 1.25,
+  onca: 1.3,
+  bot: 0.85,
+};
+
+/** Altura da placa de nível acima do chão. */
+export const PLACE_LABEL_HEIGHT: Record<PlaceKind, number> = {
+  cidade: 33, // o seu reino usa CITY_LABEL_HEIGHT, que cresce com o nível
+  ruina: 11,
+  roca: 11,
+  garimpo: 13,
+  acampamento: 13,
+  anta: 10,
+  queixada: 9,
+  loboGuara: 15,
+  onca: 12,
+  bot: 17, // cresce com o castelo da base: use placeLabelHeight
+};
+
+/** Altura da placa do seu reino em cada uma das cinco versões. */
+export const CITY_LABEL_HEIGHT = [17, 22, 33, 46, 55];
+
+/** Versão do reino no mapa: 1 (nível 1–4) a 5 (nível 20–25). */
+export function cityTier(level: number): 1 | 2 | 3 | 4 | 5 {
+  return Math.max(1, getVisualTier(level)) as 1 | 2 | 3 | 4 | 5;
+}
+
+/** Modelo, posição e tamanho de um lugar; o seu reino depende do nível do Castelo. */
+export function placeInstance(place: WorldPlace, cityLevel: number): PropInstance {
+  return {
+    prefab:
+      place.kind === 'cidade'
+        ? `cidade${cityTier(cityLevel)}`
+        : place.kind === 'bot'
+          ? `bot${cityTier(place.level)}`
+          : place.kind,
+    x: place.x,
+    z: place.z,
+    yaw: place.yaw,
+    scale: PLACE_SCALE[place.kind],
+  };
+}
+
+/** Altura da placa: nos castelos (o seu e os dos Bots) depende do tamanho do modelo. */
+export function placeLabelHeight(place: WorldPlace, cityLevel: number): number {
+  if (place.kind === 'cidade') return CITY_LABEL_HEIGHT[cityTier(cityLevel) - 1];
+  if (place.kind === 'bot') {
+    return Math.round(CITY_LABEL_HEIGHT[cityTier(place.level) - 1] * PLACE_SCALE.bot);
+  }
+  return PLACE_LABEL_HEIGHT[place.kind];
+}
+
+/** Modelo já posicionado, girado e escalado (usado na web). */
+export function placePrefab(instance: PropInstance): WorldPart[] {
+  const { x, z, yaw, scale } = instance;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  return WORLD_PREFABS[instance.prefab].map((p) => {
+    const [px, py, pz] = p.position;
+    const [rx, ry, rz] = p.rotation ?? [0, 0, 0];
+    return {
+      ...p,
+      size: [p.size[0] * scale, p.size[1] * scale, p.size[2] * scale],
+      position: [x + (px * cos + pz * sin) * scale, py * scale, z + (-px * sin + pz * cos) * scale],
+      rotation: [rx, ry + yaw, rz],
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Geração do mapa
+// ---------------------------------------------------------------------------
+
+interface Keepout {
+  x: number;
+  z: number;
+  r: number;
+}
+
+function isFree(list: Keepout[], x: number, z: number, radius: number): boolean {
+  for (const k of list) {
+    const dx = k.x - x;
+    const dz = k.z - z;
+    const min = k.r + radius;
+    if (dx * dx + dz * dz < min * min) return false;
+  }
+  return true;
+}
+
+const PLACE_RADIUS = 18;
+const CITY_RADIUS = 34;
+const BOT_RADIUS = 30;
+
+/** Bases Bot fixas: quanto mais longe do seu Castelo, maior o nível. */
+const BOT_BASES: Array<[string, number, number, number]> = [
+  // nome, x, z, nível
+  ['Toca do Gavião', 130, -12, 2],
+  ['Paliçada do Zeca Brabo', -150, -130, 4],
+  ['Reduto da Capoeira', 40, 250, 6],
+  ['Forte Pedra Lascada', 250, -190, 9],
+  ['Vila do Coronel Tibúrcio', -330, 130, 11],
+  ['Fortim do Carcará', 330, 260, 14],
+  ['Castelo do Barão Jurandir', -390, -300, 16],
+  ['Cidadela da Serra Negra', 180, -540, 19],
+  ['Fortaleza do Capitão Severino', -300, 560, 22],
+  ['Trono do Rei Vermelho', 540, -470, 25],
+];
+
+/** Primeira tela ao abrir o Mundo, montada à mão em volta do Castelo. */
+const STARTER_PLACES: Array<[PlaceKind, number, number, number]> = [
+  // tipo, x, z, nível
+  ['ruina', 6, 74, 1],
+  ['roca', -104, -18, 1],
+  ['garimpo', 112, 40, 1],
+  ['anta', -62, 82, 1],
+  ['queixada', 70, -66, 1],
+  ['loboGuara', -96, -82, 2],
+  ['acampamento', -150, 60, 2],
+  ['onca', 66, 112, 3],
+];
+
+type MountainKey = 'montanha' | 'picoAzul' | 'falesia' | 'plato' | 'agulhas' | 'penedos' | 'morro';
+
+/** Raio que cada formato ocupa, para nada nascer em cima. */
+const MOUNTAIN_RADIUS: Record<MountainKey, number> = {
+  montanha: 24,
+  picoAzul: 24,
+  falesia: 24,
+  plato: 20,
+  agulhas: 16,
+  penedos: 9,
+  morro: 15,
+};
+
+const ROCKY_MOUNTAINS: MountainKey[] = ['montanha', 'falesia', 'plato', 'agulhas', 'picoAzul'];
+const RING_FRONT: MountainKey[] = ['falesia', 'plato', 'falesia', 'montanha', 'agulhas', 'falesia', 'picoAzul'];
+const RING_BACK: MountainKey[] = ['montanha', 'picoAzul', 'falesia', 'picoAzul', 'montanha'];
+
+const STARTER_MOUNTAINS: Array<[MountainKey, number, number, number]> = [
+  ['falesia', -168, -36, 1.2],
+  ['plato', 168, -56, 1.4],
+  ['montanha', -30, -150, 1.5],
+];
+
+function randomKind(region: RegionId, r: number): PlaceKind {
+  const table: Record<RegionId, PlaceKind[]> = {
+    campo: ['anta', 'queixada', 'roca', 'garimpo', 'ruina', 'anta', 'queixada', 'acampamento'],
+    serra: ['garimpo', 'garimpo', 'onca', 'ruina', 'acampamento', 'queixada'],
+    mata: ['queixada', 'anta', 'onca', 'ruina', 'roca', 'acampamento'],
+    cerrado: ['loboGuara', 'loboGuara', 'roca', 'anta', 'garimpo', 'onca'],
+    chapada: ['loboGuara', 'acampamento', 'ruina', 'garimpo', 'onca', 'roca'],
+  };
+  const list = table[region];
+  return list[Math.floor(r * list.length) % list.length];
+}
+
+function levelAt(x: number, z: number, kind: PlaceKind, r: number): number {
+  const base = 1 + Math.floor(Math.hypot(x, z) / 170) + (r > 0.7 ? 1 : 0);
+  const [min, max] =
+    kind === 'anta' ? [1, 3] : kind === 'onca' ? [3, 6] : kind === 'loboGuara' ? [2, 5] : [1, 6];
+  return Math.max(min, Math.min(max, base));
+}
+
+function buildGround(
+  places: WorldPlace[],
+  landmarks: PropInstance[],
+  groves: Array<[number, number]>
+): ScenePartSpec[] {
+  const b = new PartBuilder();
+  const side = WORLD_GROUND_HALF * 2;
+  b.box('ValleyFloorMundo', 0, -1, 0, side, 2, side, WORLD_GROUND_COLOR);
+  const step = 104;
+  const n = Math.floor((WORLD_GROUND_HALF - 110) / step);
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
+      // Fora dos campos as manchas cobrem tudo: pouco desvio, para não sobrar losango do chão claro
+      const jitter = getRegion(i * step, j * step) === 'campo' ? 70 : 30;
+      const x = i * step + (hash2(i, j, 11) - 0.5) * jitter;
+      const z = j * step + (hash2(i, j, 12) - 0.5) * jitter;
+      const region = getRegion(x, z);
+      const tones = GROUND_TONES[region];
+      const inMeadow = region === 'campo';
+      if (inMeadow && hash2(i, j, 13) < 0.6) continue;
+      const d = inMeadow ? 44 + hash2(i, j, 14) * 44 : 164 + hash2(i, j, 14) * 40;
+      // Nove alturas em grade 3×3: duas manchas que se cruzam nunca ficam no mesmo nível (não piscam)
+      const top = 0.03 + (((i + n) % 3) * 3 + ((j + n) % 3)) * 0.01;
+      b.box(
+        'ValleyFloorMancha',
+        x,
+        top - 0.05,
+        z,
+        d,
+        0.1,
+        d,
+        tones[hash2(i, j, 16) < 0.5 ? 0 : 1],
+        'smoothPlastic',
+        { shape: 'cylinder', canCollide: false }
+      );
+    }
+  }
+  // Manchas por cima das das regiões, cada cor numa altura para não piscar:
+  // escuro nas matas e ao pé das montanhas, oliva nas roças, médio em volta do Castelo
+  const spot = (x: number, z: number, d: number, top: number, color: RGB) =>
+    b.box('ValleyFloorMancha', x, top - 0.05, z, d, 0.1, d, color, 'smoothPlastic', {
+      shape: 'cylinder',
+      canCollide: false,
+    });
+  // Um disco e um menor ao lado: o contorno fica irregular, sem parecer alvo
+  const lobed = (x: number, z: number, d: number) => {
+    const a = hash2(Math.round(x), Math.round(z), 18) * Math.PI * 2;
+    spot(x, z, d, 0.12, KPAL.grassForest);
+    spot(x + Math.cos(a) * d * 0.4, z + Math.sin(a) * d * 0.4, d * 0.66, 0.12, KPAL.grassForest);
+  };
+  // Um disco só por mata: o arquivo de dados do Roblox tem limite de tamanho
+  for (const [x, z] of groves) spot(x, z, 46 + hash2(Math.round(x), Math.round(z), 17) * 18, 0.12, KPAL.grassForest);
+  for (const m of landmarks) {
+    const radius = MOUNTAIN_RADIUS[m.prefab as MountainKey];
+    if (radius) lobed(m.x, m.z, radius * m.scale * 2 + 12);
+  }
+  for (const p of places) {
+    if (p.kind !== 'roca') continue;
+    spot(p.x, p.z, 52, 0.13, KPAL.grassFarm);
+    spot(p.x + 17, p.z + 11, 30, 0.13, KPAL.grassFarm);
+    spot(p.x - 19, p.z - 8, 26, 0.13, KPAL.grassFarm);
+  }
+  const city: Array<[number, number, number]> = [[0, 0, 108], [-44, 26, 56], [46, -18, 52], [8, 46, 48]];
+  for (const [x, z, d] of city) spot(x, z, d, 0.14, KPAL.grassVillage);
+  return b.parts;
+}
+
+/** Árvore, pedra e moita saem quando atravessam montanha, castelo, roça ou outro lugar. */
+function clearOfSolids(props: PropInstance[], landmarks: PropInstance[], places: WorldPlace[]): PropInstance[] {
+  const fixed = new SolidGrid(32);
+  // O seu castelo conta no maior tamanho: ele cresce com o nível
+  const solid = [...landmarks, ...places.map((place) => placeInstance(place, 25))];
+  for (const instance of solid) for (const part of placePrefab(instance)) fixed.add(toSolid(part));
+  return props.filter((prop) => !placePrefab(prop).some((part) => fixed.hit(toSolid(part))));
+}
+
+export function buildWorldMap(): WorldMap {
+  const places: WorldPlace[] = [{ id: 'cidade', kind: 'cidade', level: 1, x: 0, z: 0, yaw: 0 }];
+  const landmarks: PropInstance[] = [];
+  const props: PropInstance[] = [];
+  const keep: Keepout[] = [{ x: 0, z: 0, r: CITY_RADIUS }];
+
+  const addPlace = (kind: PlaceKind, x: number, z: number, level: number) => {
+    const i = places.length;
+    const creature = kind === 'anta' || kind === 'queixada' || kind === 'loboGuara' || kind === 'onca';
+    // Criaturas de lado para a câmera, para a silhueta aparecer
+    const side = hash2(i, 3, 21) < 0.5 ? -1 : 1;
+    const yaw = creature ? side * (0.75 + hash2(i, 4, 22) * 0.6) : (hash2(i, 5, 23) - 0.5) * 0.5;
+    places.push({ id: `lugar-${i}`, kind, level, x, z, yaw });
+    keep.push({ x, z, r: PLACE_RADIUS });
+  };
+
+  for (const [kind, x, z, level] of STARTER_PLACES) addPlace(kind, x, z, level);
+
+  // Montanhas: as da primeira tela, algumas no interior e o anel que fecha o mapa
+  const addMountain = (prefab: MountainKey, x: number, z: number, scale: number) => {
+    const yaw = (hash2(Math.round(x), Math.round(z), 31) - 0.5) * 0.9;
+    landmarks.push({ prefab, x, z, yaw, scale });
+    keep.push({ x, z, r: MOUNTAIN_RADIUS[prefab] * scale });
+  };
+  for (const [prefab, x, z, s] of STARTER_MOUNTAINS) addMountain(prefab, x, z, s);
+
+  for (let i = -3; i <= 3; i++) {
+    for (let j = -3; j <= 3; j++) {
+      const x = i * 210 + (hash2(i, j, 41) - 0.5) * 130;
+      const z = j * 210 + (hash2(i, j, 42) - 0.5) * 130;
+      if (Math.hypot(x, z) < 250 || Math.abs(x) > 700 || Math.abs(z) > 700) continue;
+      const rocky = getRegion(x, z) === 'serra';
+      if (hash2(i, j, 43) > (rocky ? 0.9 : 0.45)) continue;
+      const pick = hash2(i, j, 44);
+      const prefab: MountainKey = rocky
+        ? ROCKY_MOUNTAINS[Math.floor(pick * ROCKY_MOUNTAINS.length)]
+        : pick < 0.5
+          ? 'morro'
+          : pick < 0.75
+            ? 'plato'
+            : 'montanha';
+      const scale = 1 + hash2(i, j, 45) * 0.6;
+      if (isFree(keep, x, z, 30 * scale)) addMountain(prefab, x, z, scale);
+    }
+  }
+
+  for (let t = -900; t <= 900; t += 62) {
+    for (let side = 0; side < 4; side++) {
+      for (let row = 0; row < 2; row++) {
+        const out = 776 + row * 96 + hash2(t, side, 51 + row) * 40;
+        const along = t + (hash2(t, side, 53 + row) - 0.5) * 36;
+        const x = side === 0 ? along : side === 1 ? along : side === 2 ? -out : out;
+        const z = side === 0 ? -out : side === 1 ? out : along;
+        const scale = 1.55 + hash2(t, side, 55 + row) * 0.7 + row * 0.35;
+        // Rodízio de formatos: vizinhas não saem iguais
+        const ring = row === 0 ? RING_FRONT : RING_BACK;
+        const step = Math.round((t + 900) / 62);
+        addMountain(ring[(step * 3 + side + row * 2) % ring.length], x, z, scale);
+      }
+      // Pedras soltas no pé do anel da frente
+      const step = Math.round((t + 900) / 62);
+      if ((step + side) % 2 === 0) {
+        const out = 742 + hash2(t, side, 57) * 16;
+        const along = t + (hash2(t, side, 58) - 0.5) * 40;
+        const x = side === 0 ? along : side === 1 ? along : side === 2 ? -out : out;
+        const z = side === 0 ? -out : side === 1 ? out : along;
+        addMountain('penedos', x, z, 1.2 + hash2(t, side, 59) * 0.9);
+      }
+    }
+  }
+
+  // Lugares do resto do mundo: no máximo um por célula, sem se encostar
+  const cell = 130;
+  for (let i = -5; i <= 5; i++) {
+    for (let j = -5; j <= 5; j++) {
+      const x = Math.round(i * cell + (hash2(i, j, 61) - 0.5) * 84);
+      const z = Math.round(j * cell + (hash2(i, j, 62) - 0.5) * 84);
+      if (Math.hypot(x, z) < 190 || Math.abs(x) > 660 || Math.abs(z) > 660) continue;
+      if (hash2(i, j, 63) < 0.1) continue;
+      if (!isFree(keep, x, z, PLACE_RADIUS)) continue;
+      const kind = randomKind(getRegion(x, z), hash2(i, j, 64));
+      addPlace(kind, x, z, levelAt(x, z, kind, hash2(i, j, 65)));
+    }
+  }
+
+  // As bases Bot entram depois: assim os outros lugares mantêm o mesmo id que já foi salvo,
+  // e só sai o que ficaria em cima de uma base
+  for (let i = landmarks.length - 1; i >= 0; i--) {
+    const m = landmarks[i];
+    const radius = MOUNTAIN_RADIUS[m.prefab as MountainKey] * m.scale + BOT_RADIUS;
+    if (BOT_BASES.some(([, x, z]) => Math.hypot(m.x - x, m.z - z) < radius)) landmarks.splice(i, 1);
+  }
+  for (let i = places.length - 1; i > 0; i--) {
+    const p = places[i];
+    if (BOT_BASES.some(([, x, z]) => Math.hypot(p.x - x, p.z - z) < BOT_RADIUS + PLACE_RADIUS)) {
+      places.splice(i, 1);
+    }
+  }
+  BOT_BASES.forEach(([name, x, z, level], i) => {
+    places.push({ id: `bot-${i + 1}`, kind: 'bot', name, level, x, z, yaw: 0 });
+    keep.push({ x, z, r: BOT_RADIUS });
+  });
+
+  // Vegetação e pedras, bloco por bloco
+  const edge = Math.ceil(760 / WORLD_CHUNK);
+  const scatter = (prefab: PrefabKey, x: number, z: number, radius: number, seed: number) => {
+    if (Math.abs(x) > 756 || Math.abs(z) > 756 || !isFree(keep, x, z, radius)) return;
+    const yaw = hash2(Math.round(x), Math.round(z), seed) * Math.PI * 2;
+    const scale = 0.85 + hash2(Math.round(x), Math.round(z), seed + 1) * 0.35;
+    props.push({ prefab, x, z, yaw, scale: Math.round(scale * 100) / 100 });
+  };
+
+  const treesFor = (region: RegionId, r: number): PrefabKey => {
+    if (region === 'mata') return r < 0.6 ? 'araucaria' : r < 0.85 ? 'pinheiro' : 'arvore';
+    if (region === 'serra') return r < 0.8 ? 'pinheiro' : 'araucaria';
+    if (region === 'cerrado') return r < 0.4 ? 'cerrado' : r < 0.9 ? 'ipe' : 'arvore';
+    if (region === 'chapada') return r < 0.7 ? 'cerrado' : 'ipe';
+    return r < 0.55 ? 'pinheiro' : r < 0.75 ? 'araucaria' : r < 0.93 ? 'arvore' : 'ipe';
+  };
+
+  const groveSpots: Array<[number, number]> = [];
+  for (let cx = -edge; cx < edge; cx++) {
+    for (let cz = -edge; cz < edge; cz++) {
+      const ox = cx * WORLD_CHUNK;
+      const oz = cz * WORLD_CHUNK;
+      const centerRegion = getRegion(ox + WORLD_CHUNK / 2, oz + WORLD_CHUNK / 2);
+      const groves = centerRegion === 'mata' ? 4 : centerRegion === 'chapada' ? 2 : 3;
+      for (let g = 0; g < groves; g++) {
+        const seed = 100 + g * 7;
+        const gx = ox + hash2(cx, cz, seed) * WORLD_CHUNK;
+        const gz = oz + hash2(cx, cz, seed + 1) * WORLD_CHUNK;
+        const region = getRegion(gx, gz);
+        const trees = 4 + Math.floor(hash2(cx, cz, seed + 2) * 6);
+        const main = treesFor(region, hash2(cx, cz, seed + 3));
+        const first = props.length;
+        for (let t = 0; t < trees; t++) {
+          const a = hash2(cx * 31 + t, cz, seed + 4) * Math.PI * 2;
+          const rad = Math.sqrt(hash2(cx, cz * 31 + t, seed + 5)) * 26;
+          const x = gx + Math.cos(a) * rad;
+          const z = gz + Math.sin(a) * rad * 0.7;
+          const before = props.length;
+          scatter(main, x, z, 4, seed + 6);
+          if (props.length > before) keep.push({ x, z, r: 2.4 });
+        }
+        if (props.length - first >= 6 && Math.abs(gx) < 680 && Math.abs(gz) < 680) groveSpots.push([gx, gz]);
+      }
+      for (let k = 0; k < 14; k++) {
+        const x = ox + hash2(cx + k * 23, cz, 91) * WORLD_CHUNK;
+        const z = oz + hash2(cx, cz + k * 23, 92) * WORLD_CHUNK;
+        const region = getRegion(x, z);
+        if (region === 'campo' || region === 'mata' || region === 'serra') scatter('capim', x, z, 2, 93);
+      }
+      for (let k = 0; k < 9; k++) {
+        const x = ox + hash2(cx + k * 17, cz, 81) * WORLD_CHUNK;
+        const z = oz + hash2(cx, cz + k * 17, 82) * WORLD_CHUNK;
+        const r = hash2(cx * 13 + k, cz * 7, 83);
+        const prefab: PrefabKey = r < 0.3 ? 'pedra' : r < 0.55 ? 'moita' : r < 0.85 ? 'flores' : 'pedrao';
+        scatter(prefab, x, z, prefab === 'pedrao' ? 7 : 3, 84);
+      }
+    }
+  }
+
+  return { ground: buildGround(places, landmarks, groveSpots), landmarks, props: clearOfSolids(props, landmarks, places), places };
+}
+
+let cached: WorldMap | null = null;
+
+/** O mapa é sempre o mesmo: monta uma vez só. */
+export function getWorldMap(): WorldMap {
+  cached ??= buildWorldMap();
+  return cached;
+}

@@ -1,0 +1,60 @@
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes, lint e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Testes
+        run: bun run test
+
+      - name: Luau do Roblox
+        uses: ./.github/actions/luau
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Build
+        run: bun run build
+
+      - name: Gerar o arquivo do Roblox sem publicar
+        run: bun run publish:roblox -- --dry-run
+
+  # Check único para exigir antes de juntar no main.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [testes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir o resultado dos testes
+        env:
+          RESULTADO: ${{ needs.testes.result }}
+        run: test "$RESULTADO" = "success"

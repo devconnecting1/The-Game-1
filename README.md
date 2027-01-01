@@ -1,11 +1,109 @@
-<div align="center">
+# Kingshot: Construtor de Reino para Roblox
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
 
-  <h1>Built with AI Studio</h2>
+## Visual de desenho e mapa
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Formas:** além do bloco, a cena usa rampa (`wedge`), cilindro em pé (`cylinder`) e
+  esfera (`ball`). A web e o Roblox saem do mesmo código (`PartBuilder`, campo `shape`).
+- **Contorno:** na web é um casco escuro em volta de cada peça; no Roblox é um `Highlight`
+  por construção e um para o cenário (o Roblox mostra até 255 ao mesmo tempo).
+- **Luz:** na web, material de desenho com três degraus; no Roblox, só peças lisas, cor
+  mais viva e menos névoa (o Roblox não aceita shader próprio).
+- **Vila:** caminhos curvos de terra em dois anéis em volta do castelo.
+- **Vale fechado:** fora da área jogável o chão vira planalto, com poucas rochas grandes de
+  contorno irregular (caixas e rampas deitadas), topo claro chanfrado, contrafortes
+  inclinados, pedras e pinheiros no pé (`kingdomMountains.ts`).
+- **Neblina:** quanto mais longe, mais a cor das rochas some na névoa, e sete camadas
+  translúcidas escondem o fim do mapa, na web e no Roblox.
+- **Cores:** montanhas de pedra cinza quente com topo quase branco, paredes claras e neutras
+  e chão em quatro verdes em manchas (claro no aberto, médio na vila, escuro nas matas e ao
+  pé das montanhas, oliva nas roças).
+- **Faixas de nível:** telhados e bandeiras mudam a cada 5 níveis do Castelo: palha, telha,
+  azul, verde e dourado (`castleTheme.ts`).
+- **Espaço próprio:** árvore, pedra e planta não atravessam montanha, muralha, estrada,
+  terreno ou roça, e a muralha para encostada na rocha (`overlap.ts`, conferido no PR).
+- **Vida no campo:** plantações, feno, lenha e barracas (`kingdomVillageProps.ts`).
+- **Dia e noite:** luar azul claro, postes com luz quente e janelas acesas.
+- **Celular e tablet:** sem contorno no cenário, sem raios de sol e sem vegetação miúda
+  no Roblox; menos pixels e sombra menor na web.
+- **Só na horizontal:** no Roblox, `ScreenOrientation = LandscapeSensor`; na web, um aviso
+  pede para girar o aparelho.
+- **Barra do topo (Roblox):** começa depois dos botões oficiais e do recorte da câmera do
+  celular, medindo a faixa livre (`ScreenInsets.TopbarSafeInsets`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Mapa do Mundo
 
-</div>
+O botão **Mundo** (canto de baixo, à direita) sai do Castelo para um mapa grande, visto de
+cima: arraste para andar, aproxime com pinça ou roda do mouse e toque num lugar para ver
+nome, nível e coordenadas. **Castelo** volta para a vila e **Meu reino** centraliza. Na
+pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado sob eles.
+
+- **Tamanho:** 1600 × 1600 studs, cinco regiões (Campos Gerais, Serra da Pedra Alta, Mata
+  das Araucárias, Cerrado do Ipê e Chapada Seca), ruínas, roças, garimpos, acampamentos e
+  criaturas (anta, queixada, lobo-guará e onça-pintada) com nível.
+- **Dados:** `src/game/worldMapSpec.ts` vale para a web e o Roblox e sempre gera o mesmo
+  mapa. A web está em `src/components/WorldViewport.tsx`; o Roblox, em
+  `src/game/worldLuau.ts` (scripts `KingshotMundo` e `KingshotMundoDados`).
+- **Desempenho:** no Roblox as peças são criadas só no aparelho do jogador, em blocos de
+  128 studs perto da câmera; na web o mapa é desenhado em grupos instanciados.
+- **Seu reino:** cinco versões, uma a cada 5 níveis do Castelo (casa de palha, casarão,
+  fortaleza, cidadela e palácio), sem torres nos cantos.
+- **Borda:** neblina fecha o mapa e a câmera tem limite, então não dá para ver o vazio em volta.
+- **Dia e noite:** o mesmo ciclo da vila; de noite as janelas do seu reino acendem.
+- **Coleta:** toque numa roça (Comida) ou num garimpo (Ouro) e envie uma equipe. A carroça
+  vai, trabalha e volta; a carga entra no reino, mesmo se você sair do jogo nesse meio tempo.
+  São 1 equipe (Castelo 1 a 4), 2 (5 a 14) ou 3 (15 em diante), e o lugar descansa 5 minutos
+  depois. Regras em `src/game/gathering.ts`; no Roblox, o Script `KingshotColeta` (DataStore
+  `KingshotColeta_v1`) decide os tempos e entrega a carga.
+- **Bases Bot:** dez castelos vermelhos com nome e nível, de 2 (perto) a 25 (longe). O ataque
+  usa o seu exército inteiro como uma equipe (uma por vez) e só sai se a força das tropas for
+  igual ou maior que a da base; vencendo, o saque de Ouro e Comida chega na volta, sem perder
+  soldados. A base descansa 10 minutos. Regras em `src/game/gathering.ts` (`BOT_RULES`).
+- **Ainda não faz:** atacar criaturas, acampamentos e outros jogadores.
+
+## Testes
+
+Rodam sozinhos em cada pull request e em cada envio para o `main` (workflow **Testes**):
+testes, lint, build e a geração do arquivo do Roblox sem publicar.
+Os testes também compilam todo o código Luau do arquivo com o compilador oficial
+(`scripts/check-luau.ts`), antes de juntar e de novo antes de publicar: um erro de sintaxe
+só apareceria no console do Roblox, com o jogo já no ar.
+O check que resume tudo é o `ci-ok`.
+
+## Publicar no Roblox
+
+A publicação é manual. Na aba **Actions**, abra **Publicar no Roblox**, clique em
+**Run workflow**, escolha a branch e o tipo:
+
+- **Saved:** salva a versão no Roblox sem mostrar aos jogadores.
+- **Published:** publica para os jogadores.
+
+Recomendado: enviar primeiro como **Saved**, conferir no Studio e depois publicar.
+
+Para conferir uma mudança antes de juntar, escolha a branch dela com **Saved** e abra o
+lugar no Studio. **Published** só funciona a partir da `main`.
+
+O envio substitui o lugar inteiro pelo reino inicial gerado pelo código. O que foi
+editado só no Studio não é mantido.
+
+### Segredos do repositório
+
+| Nome                 | O que é                    |
+| -------------------- | -------------------------- |
+| `ROBLOX_API_KEY`     | Chave da Open Cloud        |
+| `ROBLOX_UNIVERSE_ID` | ID da experiência (jogo)   |
+| `ROBLOX_PLACE_ID`    | ID do lugar dentro do jogo |
+
+A chave precisa da API **universe-places** com a operação **Write** para este jogo.
+Os servidores do GitHub mudam de IP, então deixe a chave sem restrição de IP.
+
+## Capturas de tela
+
+A pasta `public/assets/aistudio` (envios do AI Studio) não entra no repositório
+nem no site publicado.
+
+## Editando no AI Studio
+
+Antes de continuar no AI Studio, importe o projeto do GitHub outra vez, para um envio
+de lá não desfazer o que foi mudado aqui.
