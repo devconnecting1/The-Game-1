@@ -26,6 +26,7 @@ import {
 import { CASTLE_THEMES, type CastleTier } from '../game/castleTheme';
 import { attackPlan, marchPhase, maxGatherTeams, type GatherMarch } from '../game/gathering';
 import {
+  CITY_BONUS_LABELS,
   CASTLE_RELATION_STYLES,
   formatShortDuration,
   type CastleEquipmentSlot,
@@ -993,42 +994,42 @@ export const CityBonusesModal: React.FC<CityBonusesModalProps> = ({
 
   const rows: Array<{ label: string; value: string; icon: React.ReactNode }> = [
     {
-      label: 'Produção de Comida',
+      label: CITY_BONUS_LABELS.food,
       value: `+${fmt(bonuses.foodPerMin)}/min`,
       icon: <Utensils className="w-4 h-4 text-[#588a2e]" />,
     },
     {
-      label: 'Produção de Ouro',
+      label: CITY_BONUS_LABELS.gold,
       value: `+${fmt(bonuses.goldPerMin)}/min`,
       icon: <Coins className="w-4 h-4 text-[#c28e15]" />,
     },
     {
-      label: 'População',
+      label: CITY_BONUS_LABELS.population,
       value: `${bonuses.population}/${bonuses.populationCap}`,
       icon: <Users className="w-4 h-4 text-[#3b6a94]" />,
     },
     {
-      label: 'Força do Exército',
+      label: CITY_BONUS_LABELS.army,
       value: `${fmt(bonuses.armyPower)} (${fmt(bonuses.armyDps)} DPS)`,
       icon: <Swords className="w-4 h-4 text-[#a8382c]" />,
     },
     {
-      label: 'Defesa das Torres',
+      label: CITY_BONUS_LABELS.towers,
       value: `${fmt(bonuses.towerDps)} DPS · Muralha ${bonuses.wallTier}/5`,
       icon: <Shield className="w-4 h-4 text-[#4a6375]" />,
     },
     {
-      label: 'Equipes no Mundo',
+      label: CITY_BONUS_LABELS.teams,
       value: `${bonuses.activeTeams}/${bonuses.maxTeams}`,
       icon: <Castle className="w-4 h-4 text-[#6d5939]" />,
     },
     {
-      label: 'Construtores',
+      label: CITY_BONUS_LABELS.builders,
       value: `${bonuses.activeBuilders}/${bonuses.maxBuilders}`,
       icon: <Sparkles className="w-4 h-4 text-[#b38222]" />,
     },
     {
-      label: 'Bônus de Aliança',
+      label: CITY_BONUS_LABELS.alliance,
       value: bonuses.allianceName
         ? `+${bonuses.allianceBonusPct}% ([${bonuses.allianceTag}])`
         : 'Sem aliança (0%)',

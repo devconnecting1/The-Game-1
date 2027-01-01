@@ -536,6 +536,22 @@ local function sendPlayerState(player)
 	local pState = playerStates[player.UserId]
 	if not pState then return end
 	SyncStateRE:FireClient(player, pState.plots, pState.troops, pState.wallTier, getPlayerMaxBuilders(pState))
+	-- Números do painel "Bônus da Cidade" (os mesmos da web)
+	local foodPerMin, goldPerMin = computeResourceRatesPerMinute(pState)
+	player:SetAttribute("ProducaoComida", foodPerMin)
+	player:SetAttribute("ProducaoOuro", goldPerMin)
+	local towerDps = 0
+	for _, st in pairs(pState.plots) do
+		local tower = st.towerType and TOWER_STATS[st.towerType]
+		if tower and (st.level or 0) > 0 then
+			towerDps += math.floor(tower.dps * (1 + (st.level - 1) * 0.25) + 0.5)
+		end
+	end
+	player:SetAttribute("DpsTorres", towerDps)
+	local army = pState.troops or {}
+	player:SetAttribute("DpsTropas", (army.archer or 0) * TROOP_STATS.archer.dps
+		+ (army.shield or 0) * TROOP_STATS.shield.dps
+		+ (army.knight or 0) * TROOP_STATS.knight.dps)
 	-- O Script da coleta lê o nível do Castelo por aqui
 	player:SetAttribute("CasteloNivel", (pState.plots.centro and pState.plots.centro.level) or 1)
 	-- Força das tropas para os ataques do Mundo (o Script KingshotColeta confere)
@@ -744,13 +760,7 @@ local function applyLoadedSaveAndAfk(player, pState, stats, saved)
 
 	local gainG, gainF = applyPassiveIncome(player, pState, cappedElapsed)
 	if (rawElapsed >= 30 and (gainG > 0 or gainF > 0)) or completedCount > 0 then
-		local goldPerMin = 0
-		for pId, pSt in pairs(pState.plots) do
-			local pDef = PLOT_DEFS[pId]
-			if pDef and (pSt.level or 0) > 0 then
-				goldPerMin += (pDef.prodGold or 0) * (1 + (pSt.level - 1) * 0.16)
-			end
-		end
+		local _, goldPerMin = computeResourceRatesPerMinute(pState)
 		local payload = {
 			elapsed = cappedElapsed,
 			maxSeconds = MAX_AFK_SECONDS,
@@ -1551,6 +1561,8 @@ local function sendAllianceState(player)
 			sendPlayerState(player)
 		end
 	end
+	player:SetAttribute("AliancaTag", snapshot and snapshot.tag or "")
+	player:SetAttribute("AliancaBonus", snapshot and snapshot.level * 5 or 0)
 	AllianceStateRE:FireClient(player, snapshot, buildAllianceDirectory())
 end
 
@@ -1880,7 +1892,6 @@ export function buildKingshotLoadingScreenLuau(): string {
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local MIN_LOAD_DURATION = 5.0
 local MAX_LOAD_WAIT = 18.0
@@ -1921,127 +1932,18 @@ local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local playerGui = player:WaitForChild("PlayerGui")
 loadLog("Iniciando tela de carregamento (duração mínima " .. tostring(MIN_LOAD_DURATION) .. "s)...")
 
-local loadGui = Instance.new("ScreenGui")
-loadGui.Name = "KingshotLoadingScreenGui"
-loadGui.DisplayOrder = 999
-loadGui.ResetOnSpawn = false
-loadGui.IgnoreGuiInset = true
-loadGui.Enabled = true
-local okInset, errInset = pcall(function() loadGui.ScreenInsets = Enum.ScreenInsets.None end)
-if not okInset then
-	loadWarn("ScreenInsets não aplicado: " .. tostring(errInset))
-end
-local okSafe, errSafe = pcall(function() loadGui.ClipToDeviceSafeArea = false end)
-if not okSafe then
-	loadWarn("ClipToDeviceSafeArea não aplicado: " .. tostring(errSafe))
-end
-loadGui.Parent = playerGui
-
--- Matte charcoal-black fullscreen backdrop (covers behind Roblox topbar buttons & safe areas)
-local bg = Instance.new("Frame")
-bg.Name = "Backdrop"
-bg.Position = UDim2.new(0, 0, 0, 0)
-bg.Size = UDim2.new(1, 0, 1, 0)
-bg.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
-bg.BackgroundTransparency = 0
-bg.BorderSizePixel = 0
-bg.Active = true
-bg.Visible = true
-bg.ZIndex = 1
-bg.Parent = loadGui
-
--- Bottom-left status row (pixel-art stepped white ring spinner + bold white flat status text)
-local statusRow = Instance.new("Frame")
-statusRow.Name = "StatusRow"
-statusRow.Size = UDim2.new(0, 420, 0, 28)
-statusRow.AnchorPoint = Vector2.new(0, 1)
-statusRow.Position = UDim2.new(0, 16, 1, -12)
-statusRow.BackgroundTransparency = 1
-statusRow.ZIndex = 2
-statusRow.Parent = bg
-
-local spinner = Instance.new("Frame")
-spinner.Name = "PixelSpinner"
-spinner.Size = UDim2.new(0, 22, 0, 22)
-spinner.AnchorPoint = Vector2.new(0.5, 0.5)
-spinner.Position = UDim2.new(0, 11, 0.5, 0)
-spinner.BackgroundTransparency = 1
-spinner.ZIndex = 3
-spinner.Parent = statusRow
-
--- Exact 11x11 pixel-art ~270-deg C-arc spinner (sharp 2x2px blocks, zero blur, zero external assets)
-local PIXEL_RING = {
-	"00001111000",
-	"00111111000",
-	"01110000000",
-	"11100000000",
-	"11000000000",
-	"11000000011",
-	"11000000011",
-	"11100000111",
-	"01110001110",
-	"00111111100",
-	"00011111000",
-}
-local spinnerPixels = {}
-for rowIdx, rowStr in ipairs(PIXEL_RING) do
-	for colIdx = 1, #rowStr do
-		if rowStr:sub(colIdx, colIdx) == "1" then
-			local px = Instance.new("Frame")
-			px.Size = UDim2.new(0, 2, 0, 2)
-			px.Position = UDim2.new(0, (colIdx - 1) * 2, 0, (rowIdx - 1) * 2)
-			px.BackgroundColor3 = Color3.fromRGB(245, 245, 245)
-			px.BorderSizePixel = 0
-			px.ZIndex = 4
-			px.Parent = spinner
-			table.insert(spinnerPixels, px)
-		end
-	end
-end
-
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Name = "StatusText"
-statusLbl.Size = UDim2.new(1, -34, 1, 0)
-statusLbl.Position = UDim2.new(0, 32, 0, 0)
-statusLbl.BackgroundTransparency = 1
-statusLbl.TextColor3 = Color3.fromRGB(248, 248, 248)
-statusLbl.TextStrokeTransparency = 1
-statusLbl.Font = Enum.Font.GothamBlack
-statusLbl.TextSize = 15
-statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-statusLbl.TextYAlignment = Enum.TextYAlignment.Center
+-- Mesmo desenho das transições: fundo escuro, anel em pixel-art, texto e barra
+local Tela = require(script.Parent:WaitForChild("KingshotTela"))
+local view = Tela.montar("KingshotLoadingScreenGui", 999)
+local loadGui = view.gui
+local statusLbl = view.status
+local barFill = view.fill
 statusLbl.Text = "Inicializando Dados"
-statusLbl.ZIndex = 3
-statusLbl.Parent = statusRow
-
--- Sharp bottom-edge pixel-art progress bar (zero rounded corners)
-local barTrack = Instance.new("Frame")
-barTrack.Name = "ProgressTrack"
-barTrack.Size = UDim2.new(1, 0, 0, 4)
-barTrack.AnchorPoint = Vector2.new(0, 1)
-barTrack.Position = UDim2.new(0, 0, 1, 0)
-barTrack.BackgroundColor3 = Color3.fromRGB(36, 36, 36)
-barTrack.BackgroundTransparency = 0
-barTrack.BorderSizePixel = 0
-barTrack.ZIndex = 3
-barTrack.Parent = bg
-
-local barFill = Instance.new("Frame")
-barFill.Name = "ProgressFill"
-barFill.Size = UDim2.new(0.06, 0, 1, 0)
-barFill.Position = UDim2.new(0, 0, 0, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-barFill.BackgroundTransparency = 0
-barFill.BorderSizePixel = 0
-barFill.ZIndex = 4
-barFill.Parent = barTrack
 
 -- Timed 5-second visual sequence synchronized with real KingshotClient milestones
 local startedAt = os.clock()
 local readyAt = nil
 local dismissed = false
-local spinAccum = 0
-local spinAngle = 0
 local lastStage = ""
 
 local function getTimedStage(elapsed)
@@ -2083,14 +1985,7 @@ local function dismissLoadingScreen(reason)
 	if hbConn then hbConn:Disconnect() end
 	loadLog(string.format("Encerrando tela de carregamento (%s) após %.2fs.", tostring(reason or "ok"), os.clock() - startedAt))
 
-	local fadeInfo = TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(bg, fadeInfo, { BackgroundTransparency = 1 }):Play()
-	TweenService:Create(statusLbl, fadeInfo, { TextTransparency = 1 }):Play()
-	TweenService:Create(barTrack, fadeInfo, { BackgroundTransparency = 1 }):Play()
-	TweenService:Create(barFill, fadeInfo, { BackgroundTransparency = 1 }):Play()
-	for _, px in ipairs(spinnerPixels) do
-		TweenService:Create(px, fadeInfo, { BackgroundTransparency = 1 }):Play()
-	end
+	view.esmaecer(false, 0.42)
 	task.delay(0.48, function()
 		if loadGui and loadGui.Parent then
 			loadGui:Destroy()
@@ -2100,13 +1995,7 @@ end
 
 hbConn = RunService.Heartbeat:Connect(function(dt)
 	if dismissed then return end
-	-- Retro crisp stepped rotation (12 steps/rev, 0.9s/rev)
-	spinAccum += dt
-	if spinAccum >= 0.075 then
-		spinAccum -= 0.075
-		spinAngle = (spinAngle + 30) % 360
-		spinner.Rotation = spinAngle
-	end
+	view.girar(dt)
 
 	local elapsed = os.clock() - startedAt
 	local stageLabel, timedProg = getTimedStage(elapsed)
@@ -2182,6 +2071,7 @@ do
 	end
 end
 local remotes = ReplicatedStorage:WaitForChild("KingshotRemotes")
+local Tela = require(game:GetService("ReplicatedFirst"):WaitForChild("KingshotTela"))
 local PREFABS = require(ReplicatedStorage:WaitForChild("KingshotPrefabs"))
 do
 	local okSyncAttr, errSyncAttr = pcall(function()
@@ -3303,7 +3193,18 @@ bar.BackgroundColor3 = Color3.fromRGB(59, 49, 36)
 bar.BackgroundTransparency = 0.04
 bar.BorderSizePixel = 0
 bar.ZIndex = 20
-bar.Parent = gui
+-- Barra em uma ScreenGui própria: continua visível no Mundo, como na web
+do
+	local barGui = Instance.new("ScreenGui")
+	barGui.Name = "KingshotBarra"
+	barGui.ResetOnSpawn = false
+	barGui.IgnoreGuiInset = true
+	barGui.DisplayOrder = -1
+	pcall(function() barGui.ScreenInsets = Enum.ScreenInsets.None end)
+	pcall(function() barGui.ClipToDeviceSafeArea = false end)
+	barGui.Parent = player:WaitForChild("PlayerGui")
+	bar.Parent = barGui
+end
 local barScale = Instance.new("UIScale")
 barScale.Scale = 1
 barScale.Parent = bar
@@ -4750,7 +4651,6 @@ local function getClientOnboardingState()
 	}
 end
 
-local cloudTransitionActive = false
 local visitingSnapshot = nil
 
 local function getClientOnboardingBlockReason(plotId, action)
@@ -4810,7 +4710,7 @@ local function clearOnboardingIndicator()
 end
 
 syncOnboardingIndicatorAndBanner = function()
-	if visitingSnapshot ~= nil or cloudTransitionActive then
+	if visitingSnapshot ~= nil or Tela.ocupada() then
 		clearOnboardingIndicator()
 		onboardingStrip.Visible = false
 		return
@@ -5171,130 +5071,16 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	layoutTopHud()
 end)
 
--- Smooth voxel cloud wipe transition overlay + read-only Visit Mode banner
--- cloudTransitionActive & visitingSnapshot hoisted above onboarding helpers
+-- Read-only Visit Mode banner (a transição é a tela do carregamento, em KingshotTela)
+-- visitingSnapshot hoisted above onboarding helpers
 local ownPlotState = {}
 local ownKeepLv = 1
 local ownWallTier = 1
 local visitNoticeMsg = ""
 local visitNoticeIsWarn = false
-
--- Dedicated fullscreen ScreenGui so cloud wipe covers behind official Roblox top-bar buttons and safe areas
-local playCloudTransition
-do
-local transitionGui = Instance.new("ScreenGui")
-transitionGui.Name = "KingshotTransitionGui"
-transitionGui.ResetOnSpawn = false
-transitionGui.IgnoreGuiInset = true
-transitionGui.DisplayOrder = 100
-local okTrInset, errTrInset = pcall(function()
-	transitionGui.ScreenInsets = Enum.ScreenInsets.None
-end)
-if not okTrInset then
-	logWarn("TransitionGui ScreenInsets não aplicado: " .. tostring(errTrInset))
-end
-local okTrSafe, errTrSafe = pcall(function()
-	transitionGui.ClipToDeviceSafeArea = false
-end)
-if not okTrSafe then
-	logWarn("TransitionGui ClipToDeviceSafeArea não aplicado: " .. tostring(errTrSafe))
-end
-transitionGui.Parent = player:WaitForChild("PlayerGui")
-
-local cloudOverlay = Instance.new("Frame")
-cloudOverlay.Name = "CloudTransitionOverlay"
-cloudOverlay.Position = UDim2.new(0, 0, 0, 0)
-cloudOverlay.Size = UDim2.new(1, 0, 1, 0)
-cloudOverlay.BackgroundColor3 = Color3.fromRGB(244, 247, 250)
-cloudOverlay.BackgroundTransparency = 1
-cloudOverlay.BorderSizePixel = 0
-cloudOverlay.Visible = false
-cloudOverlay.Active = true
-cloudOverlay.ZIndex = 90
-cloudOverlay.Parent = transitionGui
-
-local function makeCloudBank(sideDir)
-	local bank = Instance.new("Frame")
-	bank.Size = UDim2.new(1, 0, 1, 0)
-	bank.Position = UDim2.new(sideDir * 1.18, 0, 0, 0)
-	bank.BackgroundTransparency = 1
-	bank.ZIndex = 91
-	bank.Parent = cloudOverlay
-	local puffs = sideDir < 0
-		and { { -0.14, -0.14, 0.80, 0.50 }, { 0.12, 0.14, 0.72, 0.44 }, { -0.12, 0.38, 0.80, 0.48 }, { 0.08, 0.62, 0.78, 0.54 } }
-		or { { 0.34, -0.14, 0.80, 0.50 }, { 0.16, 0.16, 0.74, 0.44 }, { 0.32, 0.40, 0.82, 0.48 }, { 0.18, 0.64, 0.80, 0.54 } }
-	for _, pf in ipairs(puffs) do
-		local c = Instance.new("Frame")
-		c.Position = UDim2.new(pf[1], 0, pf[2], 0)
-		c.Size = UDim2.new(pf[3], 0, pf[4], 0)
-		c.BackgroundColor3 = Color3.fromRGB(244, 247, 250)
-		c.BorderSizePixel = 0
-		c.ZIndex = 92
-		c.Parent = bank
-		addCorner(c, 28)
-		local rim = Instance.new("Frame")
-		rim.Size = UDim2.new(1, 0, 0.16, 0)
-		rim.Position = UDim2.new(0, 0, 0.84, 0)
-		rim.BackgroundColor3 = Color3.fromRGB(197, 212, 226)
-		rim.BorderSizePixel = 0
-		rim.ZIndex = 93
-		rim.Parent = c
-		addCorner(rim, 18)
-	end
-	return bank
-end
-
-local cloudLeft = makeCloudBank(-1)
-local cloudRight = makeCloudBank(1)
-
-local cloudLabel = Instance.new("TextLabel")
-cloudLabel.Size = UDim2.new(0, 290, 0, 42)
-cloudLabel.Position = UDim2.new(0.5, -145, 0.5, -21)
-cloudLabel.BackgroundColor3 = Color3.fromRGB(38, 45, 54)
-cloudLabel.BackgroundTransparency = 1
-cloudLabel.TextColor3 = Color3.fromRGB(238, 232, 220)
-cloudLabel.TextTransparency = 1
-cloudLabel.Font = Enum.Font.GothamBold
-cloudLabel.TextSize = 14
-cloudLabel.Text = "Viajando..."
-cloudLabel.ZIndex = 96
-cloudLabel.BorderSizePixel = 0
-cloudLabel.Parent = cloudOverlay
-addCorner(cloudLabel, 8)
-stripTextOutline(cloudLabel)
-
-playCloudTransition = function(labelText, onMidpoint)
-	if cloudTransitionActive then return end
-	cloudTransitionActive = true
-	cloudLabel.Text = labelText or "Viajando..."
-	cloudLeft.Position = UDim2.new(-1.18, 0, 0, 0)
-	cloudRight.Position = UDim2.new(1.18, 0, 0, 0)
-	cloudOverlay.BackgroundTransparency = 1
-	cloudLabel.BackgroundTransparency = 1
-	cloudLabel.TextTransparency = 1
-	cloudOverlay.Visible = true
-
-	local enterInfo = TweenInfo.new(1.15, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-	local exitInfo = TweenInfo.new(1.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-	TweenService:Create(cloudLeft, enterInfo, { Position = UDim2.new(0, 0, 0, 0) }):Play()
-	TweenService:Create(cloudRight, enterInfo, { Position = UDim2.new(0, 0, 0, 0) }):Play()
-	TweenService:Create(cloudOverlay, enterInfo, { BackgroundTransparency = 0 }):Play()
-	TweenService:Create(cloudLabel, enterInfo, { BackgroundTransparency = 0.08, TextTransparency = 0 }):Play()
-
-	task.delay(1.18, function()
-		if onMidpoint then onMidpoint() end
-		task.wait(0.75)
-		TweenService:Create(cloudLeft, exitInfo, { Position = UDim2.new(-1.18, 0, 0, 0) }):Play()
-		TweenService:Create(cloudRight, exitInfo, { Position = UDim2.new(1.18, 0, 0, 0) }):Play()
-		TweenService:Create(cloudOverlay, exitInfo, { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(cloudLabel, exitInfo, { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
-		task.delay(1.28, function()
-			cloudOverlay.Visible = false
-			cloudTransitionActive = false
-		end)
-	end)
-end
-end
+-- Preenchidos quando a visita começa, para voltar ao mesmo lugar de onde ela saiu
+local visitaDoMundo = nil
+local visitaDoModal = nil
 
 local visitBanner = Instance.new("Frame")
 visitBanner.Name = "VisitModeBanner"
@@ -5362,11 +5148,18 @@ local function applyRenderedKingdom(plots, keepLv)
 	rebuildCastleWall(keepLv or 1)
 end
 
+local openPlotModalLocal
+
 visitBackBtn.MouseButton1Click:Connect(function()
-	if not visitingSnapshot or cloudTransitionActive then return end
+	if not visitingSnapshot or Tela.ocupada() then return end
+	local viagem = visitaDoMundo
+	local modalDeOrigem = visitaDoModal
 	local backZone = visitingSnapshot.isBot and "base" or "globais"
-	playCloudTransition("Voltando para sua base...", function()
+	local texto = viagem and "Voltando para o Mundo..." or "Voltando para sua base..."
+	Tela.trocar(texto, function()
 		visitingSnapshot = nil
+		visitaDoMundo = nil
+		visitaDoModal = nil
 		localPlotState = ownPlotState
 		latestKeepLv = ownKeepLv
 		latestWallTier = ownWallTier
@@ -5375,6 +5168,11 @@ visitBackBtn.MouseButton1Click:Connect(function()
 		bar.Visible = true
 		syncOnboardingIndicatorAndBanner()
 		snapCameraToZone(backZone)
+		if viagem then
+			viagem.voltarAoMundo()
+		elseif modalDeOrigem then
+			openPlotModalLocal(modalDeOrigem, true)
+		end
 	end)
 end)
 
@@ -5510,7 +5308,7 @@ local function renderPlotModal(plotId, st, def)
 					stripTextOutline(rBtn)
 					addBorderStroke(rBtn, Color3.fromRGB(139, 153, 168), 1, 0.35)
 					rBtn.MouseButton1Click:Connect(function()
-						if cloudTransitionActive then return end
+						if Tela.ocupada() then return end
 						if row.isSelf then
 							visitNoticeMsg = "Você já está na sua própria base. Escolha outro jogador para visitar."
 							visitNoticeIsWarn = true
@@ -7669,8 +7467,8 @@ local function renderPlotModal(plotId, st, def)
 	end
 end
 
-local function openPlotModalLocal(plotId)
-	if cloudTransitionActive then return end
+function openPlotModalLocal(plotId, sobATela)
+	if Tela.ocupada() and not sobATela then return end
 	if visitingSnapshot ~= nil then
 		showActionNotice("info", "Visitando " .. tostring(visitingSnapshot.name) .. " (somente leitura). Volte para sua base para construir.")
 		return
@@ -8022,7 +7820,7 @@ do
 				math.floor(tonumber(payload.food) or 0),
 				(tonumber(payload.completed) or 0) > 0 and ("\\n" .. tostring(payload.completed) .. " obra(s) concluída(s)") or ""
 			)
-			sumLbl.Text = string.format("Resumo  ·  Perdas: 0  ·  Obras: %d  ·  +%d Ouro/h", tonumber(payload.completed) or 0, tonumber(payload.goldPerHour) or 0)
+			sumLbl.Text = string.format("Resumo  ·  Perdas: 0  ·  Obras: %d  ·  +%s Ouro/h", tonumber(payload.completed) or 0, formatCompactNum(payload.goldPerHour))
 			recLbl.Text = payload.capped
 				and "Dica: o limite de 12h foi atingido. Evolua seus prédios de recurso e volte antes desse prazo!"
 				or "Dica: construa ou aprimore o Quartel de 2 andares para treinar lotes maiores e conquistar o Mundo."
@@ -8032,7 +7830,21 @@ do
 end
 
 remotes.VisitKingdomData.OnClientEvent:Connect(function(res)
+	local viagem = Tela.visita
+	Tela.visita = nil
+	local deBot = res and res.snapshot and res.snapshot.isBot
+	if viagem and viagem.cancelada then
+		viagem = nil
+	end
+	-- Base de bot só vem de um pedido feito no Mundo: resposta atrasada é ignorada
+	if deBot and not viagem then return end
+	if not deBot and res and res.ok then viagem = nil end
 	if not res or not res.ok or not res.snapshot then
+		if viagem then
+			viagem.falhou()
+			Tela.revelar()
+			return
+		end
 		if res and res.reason == "self" then
 			visitNoticeMsg = "Você já está na sua própria base. Escolha outro jogador para visitar."
 		else
@@ -8047,13 +7859,21 @@ remotes.VisitKingdomData.OnClientEvent:Connect(function(res)
 	visitNoticeMsg = ""
 	visitNoticeIsWarn = false
 	local snap = res.snapshot
+	local modalDeOrigem = (not viagem and modalBg.Visible) and activePlotId or nil
 	modalBg.Visible = false
 	clearLocalPreviewGhost()
 	modal.Size = UDim2.new(0, 492, 0, 266)
 	modal.Position = UDim2.new(0.5, -246, 0, 72)
 	activePlotId = nil
 	activePlotDef = nil
-	playCloudTransition("Visitando " .. tostring(snap.name) .. "...", function()
+	local function montarVisita()
+		if viagem then
+			-- A tela já está coberta: sai do Mundo por baixo dela
+			viagem.sairDoMundo()
+		end
+		visitaDoMundo = viagem
+		visitaDoModal = modalDeOrigem
+		visitBackBtn.Text = viagem and "Voltar p/ Mundo" or "Voltar p/ base"
 		visitingSnapshot = snap
 		localPlotState = snap.plots or {}
 		latestKeepLv = snap.keepLv or 1
@@ -8071,7 +7891,14 @@ remotes.VisitKingdomData.OnClientEvent:Connect(function(res)
 		onboardingStrip.Visible = false
 		visitBanner.Visible = true
 		snapCameraToZone("base")
-	end)
+	end
+	if viagem then
+		local ok, err = pcall(montarVisita)
+		if not ok then logError("montarVisita", err) end
+		Tela.revelar()
+	else
+		Tela.trocar("Visitando " .. tostring(snap.name) .. "...", montarVisita)
+	end
 end)
 
 remotes.LeaderboardData.OnClientEvent:Connect(function(category, rows, _, scope, serverCount, isRefreshing)
@@ -8113,13 +7940,13 @@ for _, d in ipairs(gui:GetDescendants()) do
 end
 
 activeBuildsBtn.MouseButton1Click:Connect(function()
-	if activeBuildsTargetPlotId and not visitingSnapshot and not cloudTransitionActive then
+	if activeBuildsTargetPlotId and not visitingSnapshot and not Tela.ocupada() then
 		openPlotModalLocal(activeBuildsTargetPlotId)
 	end
 end)
 
 onboardingFocusBtn.MouseButton1Click:Connect(function()
-	if visitingSnapshot or cloudTransitionActive then return end
+	if visitingSnapshot or Tela.ocupada() then return end
 	local ob = getClientOnboardingState()
 	if ob.active and ob.focusId then
 		openPlotModalLocal(ob.focusId)
@@ -8127,7 +7954,7 @@ onboardingFocusBtn.MouseButton1Click:Connect(function()
 end)
 
 onOnboardingGoClick = function(targetId)
-	if visitingSnapshot or cloudTransitionActive then return end
+	if visitingSnapshot or Tela.ocupada() then return end
 	if modalBg.Visible then
 		modalBg.Visible = false
 		lastModalClosedAt = 0
@@ -8263,6 +8090,7 @@ RunService.Heartbeat:Connect(function()
 			local hh = math.floor(h)
 			local mm = math.floor((h - hh) * 60)
 			local popCap = computeClientPopCap()
+			player:SetAttribute("PopulacaoReino", popCap)
 			foodHudLbl.Text = formatCompactNum(stats.Comida.Value)
 			popHudLbl.Text = tostring(popCap) .. "/" .. tostring(popCap)
 			goldHudLbl.Text = formatCompactNum(stats.Ouro.Value)

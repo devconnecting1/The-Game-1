@@ -41,6 +41,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `sceneSpec.ts`, `kingdomTerrainSpec.ts` | Cenário fixo do `Workspace`            | `rbxlxBuilder.ts`   |
 | `kingdomBuildingsSpec.ts`               | `KingshotPrefabs` (obras e muralha)    | `kingshotPrefabs.ts` |
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
+| `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
 | `worldMapSpec.ts`                       | `KingshotMundoDados` (Mapa do Mundo)   | `worldLuau.ts`      |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
@@ -126,6 +127,10 @@ locais do Luau: ponha código novo dentro de `do ... end`.
 (peças, posições, tamanhos, cores), obras em todos os níveis, muralha, torres, recursos, tropas,
 móveis, terrenos, custos, produção, câmeras, horários de dia e noite, postes, nuvens, Mapa do
 Mundo e regras da coleta e do ataque.
+
+`src/game/screenParity.test.ts` confere as telas que já foram igualadas: linhas do "Bônus da
+Cidade" (a lista é `CITY_BONUS_LABELS`), a barra do topo no Mundo, o "Ouro/h" da volta ao jogo
+e contornos que riscam o texto. Ao igualar outra tela, acrescente a conferência ali.
 
 Não cobre: o comportamento dos scripts, o desenho das telas, as cores de luz, rotação no cenário
 fixo e no Mundo, nem uma constante nova que ninguém ligou ao teste. Ao copiar um valor novo para

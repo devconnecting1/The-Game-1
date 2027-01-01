@@ -49,6 +49,10 @@ pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado so
   128 studs perto da câmera; na web o mapa é desenhado em grupos instanciados.
 - **Seu reino:** cinco versões, uma a cada 5 níveis do Castelo (casa de palha, casarão,
   fortaleza, cidadela e palácio), sem torres nos cantos.
+- **Trocas de cena:** a tela do carregamento de entrada cobre tudo antes de a cena mudar
+  (ir ao Mundo, voltar e visitar uma base). Ao sair de uma visita, o jogador volta ao mesmo
+  ponto e à mesma base do Mundo; visita aberta pelo Placar volta para o Placar.
+  Tempos e desenho em `src/game/screenTransition.ts`.
 - **Borda:** neblina fecha o mapa e a câmera tem limite, então não dá para ver o vazio em volta.
 - **Dia e noite:** o mesmo ciclo da vila; de noite as janelas do seu reino acendem.
 - **Coleta:** toque numa roça (Comida) ou num garimpo (Ouro) e envie uma equipe. A carroça
