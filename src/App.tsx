@@ -147,7 +147,8 @@ export default function App() {
   const [presetVersion, setPresetVersion] = useState(0);
   const [viewZone, setViewZone] = useState<ViewZone>('base');
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
-  const [barracksInitialTab, setBarracksInitialTab] = useState<BarracksTab>('detalhes');
+  // null = o toque no Quartel mostra o interior; uma aba = abre a janela de tropas
+  const [barracksTab, setBarracksTab] = useState<BarracksTab | null>(null);
   const [clockTime, setClockTime] = useState<number>(INITIAL_CLOCK_TIME);
   const [timeJump, setTimeJump] = useState<{ clockTime: number; version: number } | null>(null);
   const clockTimeRef = useRef(clockTime);
@@ -364,7 +365,7 @@ export default function App() {
   const focusBarracksPlot = (tab: BarracksTab = 'treinar') => {
     const barracksDef = getPlotDef('quartel');
     setViewZone('base');
-    setBarracksInitialTab(tab);
+    setBarracksTab(tab);
     setSelectedPlotId('quartel');
     if (barracksDef) {
       selectPreset(getPlotFocusCamera('quartel', barracksDef.x, barracksDef.z, barracksDef.kind));
@@ -462,7 +463,7 @@ export default function App() {
   const closeModalAndReturnToZone = () => {
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    setBarracksInitialTab('detalhes');
+    setBarracksTab(null);
   };
 
   const switchStage = (stage: KingdomStage) => {
@@ -480,7 +481,7 @@ export default function App() {
     }
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    setBarracksInitialTab('detalhes');
+    setBarracksTab(null);
     selectPreset(getZonePreset(viewZone));
     flashNotice(
       true,
@@ -562,7 +563,7 @@ export default function App() {
       const def = getPlotDef(rec.focusPlotId);
       if (def) {
         setViewZone(def.zone ?? 'base');
-        setBarracksInitialTab('detalhes');
+        setBarracksTab(null);
         setSelectedPlotId(def.id);
         selectPreset(getPlotFocusCamera(def.id, def.x, def.z, def.kind));
       }
@@ -655,6 +656,12 @@ export default function App() {
         }
       : null;
 
+  // Em obra, o Quartel não tem interior: a janela é o que mostra o andamento e o cancelar
+  const showBarracksWindow =
+    selectedDef?.kind === 'barracks' &&
+    (selectedRt?.level ?? 0) > 0 &&
+    (barracksTab !== null || Boolean(selectedRt?.construction));
+
   return (
     <div className="relative w-full h-full overflow-hidden select-none">
       {worldOpen ? (
@@ -691,7 +698,7 @@ export default function App() {
           onZoneChange={setViewZone}
           onPickPlot={(id) => {
             if (visitingMode) return;
-            setBarracksInitialTab('detalhes');
+            setBarracksTab(null);
             setSelectedPlotId(id);
             const def = getPlotDef(id);
             if (def) selectPreset(getPlotFocusCamera(id, def.x, def.z, def.kind));
@@ -818,6 +825,7 @@ export default function App() {
                   const def = getPlotDef(b.id);
                   if (!def) return;
                   setViewZone(def.zone ?? 'base');
+                  setBarracksTab(null);
                   setSelectedPlotId(b.id);
                   selectPreset(getPlotFocusCamera(b.id, def.x, def.z, def.kind));
                 }}
@@ -868,6 +876,7 @@ export default function App() {
             data-testid="onboarding-focus-btn"
             onClick={() => {
               setViewZone('base');
+              setBarracksTab(null);
               setSelectedPlotId(onboardingFocusDef.id);
               selectPreset(
                 getPlotFocusCamera(
@@ -1034,15 +1043,14 @@ export default function App() {
         />
       )}
 
-      {selectedDef &&
-        selectedDef.kind === 'barracks' &&
-        (kingdom.plots[selectedDef.id]?.level ?? 0) > 0 && (
+      {selectedDef && showBarracksWindow && (
           <BarracksModal
-            key={`${selectedDef.id}-${barracksInitialTab}`}
+            key={`${selectedDef.id}-${barracksTab}`}
             def={selectedDef}
             state={kingdom}
             nowMs={nowMs}
-            initialTab={barracksInitialTab}
+            initialTab={barracksTab ?? 'detalhes'}
+            onBackToInterior={selectedRt?.construction ? undefined : () => setBarracksTab(null)}
             onClose={closeModalAndReturnToZone}
             onTrainBatch={handleTrainTroopBatch}
             onUpgrade={handleBuildOrUpgrade}
@@ -1051,6 +1059,7 @@ export default function App() {
               const def = getPlotDef(targetId);
               if (!def) return;
               setViewZone(def.zone ?? 'base');
+              setBarracksTab(null);
               setSelectedPlotId(targetId);
               selectPreset(getPlotFocusCamera(targetId, def.x, def.z, def.kind));
             }}
@@ -1060,7 +1069,7 @@ export default function App() {
       {selectedDef &&
         selectedDef.kind !== 'leaderboard' &&
         selectedDef.kind !== 'alliance' &&
-        !(selectedDef.kind === 'barracks' && (kingdom.plots[selectedDef.id]?.level ?? 0) > 0) && (
+        !showBarracksWindow && (
           <PlotModal
             def={selectedDef}
             state={kingdom}
@@ -1070,6 +1079,7 @@ export default function App() {
             onBuildResource={handleBuildResource}
             onBuildOrUpgrade={handleBuildOrUpgrade}
             onUpgradeFurniture={handleUpgradeFurniture}
+            onOpenBarracks={(tab) => setBarracksTab(tab)}
             onCancelConstruction={handleCancelConstruction}
             onSellPlot={handleSellPlot}
             onGoToKeep={handleGoToKeep}
@@ -1077,6 +1087,7 @@ export default function App() {
               const def = getPlotDef(targetId);
               if (!def) return;
               setViewZone(def.zone ?? 'base');
+              setBarracksTab(null);
               setSelectedPlotId(targetId);
               selectPreset(getPlotFocusCamera(targetId, def.x, def.z, def.kind));
             }}

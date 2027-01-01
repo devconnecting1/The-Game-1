@@ -1642,27 +1642,35 @@ export function addBarracks(b: PartBuilder, x: number, z: number, level: number)
   b.boxOn('BarFrontEmblemBoss', x + 5.2, padY + 1.15, z + 9.38, 0.9, 0.9, 0.28, KPAL.oakDark);
 
   // === FLOOR 1 (TÉRREO) — Wide Fortified Garrison Hall (h = 5.4) ===
+  // Salão oco: ao tocar no Quartel, o andar de cima e a fachada somem e o interior aparece.
+  // Peças com os prefixos de CUTAWAY_PART_PREFIXES.barracks (buildingInteriors.ts) são as que saem.
   const h1 = 5.4;
   const zHall = z - 1.7;
-  b.boxOn('BarF1Core', x, fy1, zHall, 17.0, h1, 10.6, wallFloor1);
+  const lowH = 1.15; // mesma altura do rodapé de pedra, para a emenda não aparecer por fora
+  b.boxOn('BarF1CoreBack', x, fy1, zHall - 4.9, 17.0, h1, 0.8, wallFloor1);
+  for (const sx of [-1, 1]) {
+    b.boxOn('BarF1CoreSide', x + sx * 8.1, fy1, zHall, 0.8, h1, 9.0, wallFloor1);
+    // Fachada em duas partes: mureta que fica e parede alta que sai no corte
+    b.boxOn('BarF1CoreLow', x + sx * 5.6, fy1, zHall + 4.9, 5.8, lowH, 0.8, wallFloor1);
+    b.boxOn('BarF1Front', x + sx * 5.6, fy1 + lowH, zHall + 4.9, 5.8, h1 - lowH, 0.8, wallFloor1);
+  }
+  b.boxOn('BarF1Front', x, fy1 + 4.4, zHall + 4.9, 5.4, h1 - 4.4, 0.8, wallFloor1);
+
   // Dark stone dado plinth band around floor 1
-  b.boxOn('BarF1Dado', x, fy1, zHall, 17.3, 1.15, 10.9, stoneTrim);
+  b.boxOn('BarF1Dado', x, fy1, zHall - 5.1, 17.3, lowH, 0.7, stoneTrim);
+  for (const sx of [-1, 1]) {
+    b.boxOn('BarF1Dado', x + sx * 8.3, fy1, zHall, 0.7, lowH, 9.5, stoneTrim);
+    b.boxOn('BarF1Dado', x + sx * 5.675, fy1, zHall + 5.1, 5.95, lowH, 0.7, stoneTrim);
+  }
 
   // Heavy structural stone corner buttresses on floor 1
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      b.boxOn(
-        'BarF1Buttress',
-        x + sx * 8.55,
-        fy1,
-        zHall + sz * 5.3,
-        1.7,
-        h1 + 0.2,
-        1.7,
-        stoneTrim
-      );
-    }
+    b.boxOn('BarF1Buttress', x + sx * 8.55, fy1, zHall - 5.3, 1.7, h1 + 0.2, 1.7, stoneTrim);
+    b.boxOn('BarF1ButtLow', x + sx * 8.55, fy1, zHall + 5.3, 1.7, lowH, 1.7, stoneTrim);
+    b.boxOn('BarF1Front', x + sx * 8.55, fy1 + lowH, zHall + 5.3, 1.7, h1 + 0.2 - lowH, 1.7, stoneTrim);
   }
+
+  addBarracksInterior(b, x, zHall, fy1, stoneMain);
 
   // Front arched garrison doorway facing the sparring yard
   b.boxOn('BarGateFrame', x, fy1, zHall + 5.35, 5.4, 4.4, 0.95, stoneTrim);
@@ -1795,6 +1803,105 @@ export function addBarracks(b: PartBuilder, x: number, z: number, level: number)
     b.boxOn('TargetPost2', x + 11.4, baseY, z + 2.6, 0.5, 2.6, 0.5, KPAL.oakDark);
     b.boxOn('TargetBoard2', x + 11.4, baseY + 1.6, z + 2.85, 2.4, 2.4, 0.45, KPAL.canvasCream);
     b.boxOn('TargetBull2', x + 11.4, baseY + 2.3, z + 3.12, 1.0, 1.0, 0.2, KPAL.raiderRed);
+  }
+}
+
+/** Interior do Quartel (17 x 10.6 por fora, 15.4 x 9.0 livres): quatro postos, um por canto.
+ *  Os prefixos BarBunk, BarArm, BarDummy e BarMesa ligam cada peça ao seu móvel.
+ *  Nomes terminados em "Banner" seguem a cor do reino (castleTheme.ts). */
+function addBarracksInterior(
+  b: PartBuilder,
+  x: number,
+  zHall: number,
+  fy1: number,
+  stoneMain: RGB
+): void {
+  const fy = fy1 + 0.14;
+  const soft = { canCollide: false };
+  b.boxOn('BarHallFloor', x, fy1, zHall, 15.4, 0.14, 9.0, KPAL.stoneLight);
+  for (const lx of [-5.1, -1.7, 1.7, 5.1]) {
+    b.boxOn('BarHallSeam', x + lx, fy, zHall, 0.09, 0.02, 8.9, KPAL.stoneMid, 'smoothPlastic', soft);
+  }
+  b.boxOn('BarRugTrim', x, fy, zHall + 1.5, 2.9, 0.06, 5.6, KPAL.oakDark, 'smoothPlastic', soft);
+  b.boxOn('BarRugBanner', x, fy + 0.02, zHall + 1.5, 2.5, 0.06, 5.2, KPAL.royalBlue, 'smoothPlastic', soft);
+  // Estandarte e tochas na parede do fundo
+  b.boxOn('BarWallRod', x, fy + 4.3, zHall - 4.4, 3.0, 0.2, 0.2, KPAL.iron, 'smoothPlastic', soft);
+  b.boxOn('BarWallBanner', x, fy + 2.0, zHall - 4.42, 2.4, 2.3, 0.14, KPAL.royalBlue, 'smoothPlastic', soft);
+  b.boxOn('BarWallCrest', x, fy + 2.6, zHall - 4.33, 0.9, 1.0, 0.08, KPAL.goldBright, 'smoothPlastic', soft);
+  for (const sx of [-1, 1]) {
+    b.boxOn('BarTorch', x + sx * 2.2, fy + 2.6, zHall - 4.36, 0.28, 1.0, 0.28, KPAL.oakDark, 'smoothPlastic', soft);
+    b.boxOn('BarTorchFire', x + sx * 2.2, fy + 3.6, zHall - 4.36, 0.42, 0.5, 0.42, KPAL.flameCore, 'smoothPlastic', soft);
+  }
+
+  // ── Posto 1: Beliche da Tropa — canto do fundo à esquerda, dois beliches ──
+  for (const bx of [-6.25, -3.75]) {
+    const cx = x + bx;
+    const cz = zHall - 2.65;
+    b.boxOn('BarBunkFrame', cx, fy, cz, 2.1, 0.7, 3.4, KPAL.oakDark);
+    b.boxOn('BarBunkBanner', cx, fy + 0.7, cz + 0.35, 1.85, 0.34, 2.5, KPAL.royalBlue);
+    b.boxOn('BarBunkPillow', cx, fy + 0.7, cz - 1.25, 1.4, 0.28, 0.7, KPAL.plaster, 'smoothPlastic', soft);
+    b.boxOn('BarBunkTop', cx, fy + 2.2, cz, 2.1, 0.36, 3.4, KPAL.oakMid);
+    b.boxOn('BarBunkBanner', cx, fy + 2.56, cz + 0.35, 1.85, 0.3, 2.45, KPAL.royalBlue);
+    b.boxOn('BarBunkPillow', cx, fy + 2.56, cz - 1.25, 1.4, 0.26, 0.7, KPAL.plaster, 'smoothPlastic', soft);
+    for (const px of [-1.0, 1.0]) {
+      for (const pz of [-1.65, 1.65]) {
+        b.boxOn('BarBunkPost', cx + px, fy, cz + pz, 0.24, 3.2, 0.24, KPAL.oakDark);
+      }
+    }
+    b.boxOn('BarBunkChest', cx, fy, cz + 2.15, 1.5, 0.75, 0.75, KPAL.oakMid);
+    b.boxOn('BarBunkLatch', cx, fy + 0.35, cz + 2.55, 0.28, 0.28, 0.08, KPAL.goldBright, 'smoothPlastic', soft);
+  }
+
+  // ── Posto 2: Suporte de Armas — parede do fundo à direita ──
+  const ax = x + 5.0;
+  const az = zHall - 3.9;
+  b.boxOn('BarArmBase', ax, fy, az, 4.6, 0.4, 1.0, KPAL.oakDark);
+  for (const px of [-2.15, 2.15]) {
+    b.boxOn('BarArmPost', ax + px, fy + 0.4, az, 0.3, 2.6, 0.3, KPAL.oakDark);
+  }
+  b.boxOn('BarArmRail', ax, fy + 2.4, az, 4.6, 0.26, 0.36, KPAL.oakMid);
+  for (const px of [-1.5, -0.75, 0, 0.75, 1.5]) {
+    b.boxOn('BarArmBlade', ax + px, fy + 0.7, az + 0.2, 0.22, 2.4, 0.14, KPAL.steelLight);
+    b.boxOn('BarArmGrip', ax + px, fy + 0.4, az + 0.2, 0.3, 0.5, 0.3, KPAL.trunkDark);
+    b.boxOn('BarArmGuard', ax + px, fy + 0.9, az + 0.22, 0.6, 0.16, 0.22, KPAL.goldBright);
+  }
+  for (const pz of [-2.0, -0.6]) {
+    // Escudos pendurados na parede direita
+    b.boxOn('BarArmShield', x + 7.55, fy + 1.4, zHall + pz, 0.22, 1.4, 1.1, KPAL.iron);
+    b.boxOn('BarArmBoss', x + 7.4, fy + 1.85, zHall + pz, 0.14, 0.5, 0.45, KPAL.goldBright);
+  }
+
+  // ── Posto 3: Boneco de Treino — canto da frente à esquerda ──
+  b.boxOn('BarDummyMat', x - 4.9, fy, zHall + 1.9, 4.6, 0.08, 3.8, KPAL.pathLight, 'smoothPlastic', soft);
+  const tx = x - 4.9;
+  const tz = zHall + 1.8;
+  b.boxOn('BarDummyBase', tx, fy + 0.08, tz, 1.8, 0.35, 1.8, KPAL.oakDark);
+  b.boxOn('BarDummyPost', tx, fy + 0.43, tz, 0.45, 1.1, 0.45, KPAL.oakDark);
+  b.boxOn('BarDummyBody', tx, fy + 1.53, tz, 1.7, 1.6, 0.9, KPAL.thatchBright);
+  b.boxOn('BarDummyMark', tx, fy + 1.9, tz + 0.48, 0.8, 0.8, 0.1, KPAL.raiderRed, 'smoothPlastic', soft);
+  b.boxOn('BarDummyArm', tx, fy + 2.6, tz, 3.4, 0.4, 0.4, KPAL.oakMid);
+  b.boxOn('BarDummyHead', tx, fy + 3.13, tz, 1.05, 0.95, 0.95, KPAL.canvasCream);
+  // Barril com espadas de madeira ao lado
+  b.boxOn('BarDummyBarrel', x - 7.0, fy, zHall + 0.9, 1.0, 1.2, 1.0, KPAL.trunkMid);
+  for (const dx of [-0.25, 0.25]) {
+    b.boxOn('BarDummySword', x - 7.0 + dx, fy + 1.2, zHall + 0.9, 0.18, 1.3, 0.18, KPAL.oakLight);
+  }
+
+  // ── Posto 4: Mesa de Comando — canto da frente à direita, com o mapa ──
+  const mx = x + 4.8;
+  const mz = zHall + 1.7;
+  for (const px of [-1.6, 1.6]) {
+    for (const pz of [-0.8, 0.8]) {
+      b.boxOn('BarMesaLeg', mx + px, fy, mz + pz, 0.34, 1.1, 0.34, KPAL.oakDark);
+    }
+  }
+  b.boxOn('BarMesaTop', mx, fy + 1.1, mz, 4.0, 0.26, 2.3, KPAL.oakMid);
+  b.boxOn('BarMesaMap', mx, fy + 1.36, mz, 3.2, 0.05, 1.7, KPAL.canvasCream, 'smoothPlastic', soft);
+  b.boxOn('BarMesaRoad', mx - 0.2, fy + 1.41, mz + 0.15, 2.2, 0.02, 0.14, KPAL.pathMid, 'smoothPlastic', soft);
+  b.boxOn('BarMesaPin', mx - 1.0, fy + 1.41, mz - 0.4, 0.26, 0.5, 0.26, KPAL.raiderRed, 'smoothPlastic', soft);
+  b.boxOn('BarMesaPin', mx + 0.9, fy + 1.41, mz + 0.45, 0.26, 0.5, 0.26, KPAL.goldBright, 'smoothPlastic', soft);
+  for (const px of [-1.1, 1.1]) {
+    b.boxOn('BarMesaStool', mx + px, fy, mz + 1.85, 0.8, 0.8, 0.8, stoneMain);
   }
 }
 

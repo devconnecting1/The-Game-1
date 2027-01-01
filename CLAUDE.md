@@ -45,6 +45,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `worldMapSpec.ts`                       | `KingshotMundoDados`, `…Cenario1…` e `…Chao1…` (Mundo) | `worldLuau.ts` |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
+| `CUTAWAY_PART_PREFIXES` e `OPTIONAL_FURNITURE_PARTS` (`buildingInteriors.ts`) | O que some quando o prédio abre | `kingshotLuau.ts` |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
 
 (Os arquivos estão em `src/game/`.)
@@ -68,6 +69,10 @@ Visual (pedido do dono):
   200 mil caracteres por script.
 - O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
   câmera. Os ids dos lugares já salvos não podem mudar: lugar novo entra depois dos antigos.
+- Interiores: Cozinha, Abrigo e Quartel abrem ao tocar (sem telhado) e têm quatro móveis cada.
+  No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
+  **Treinar** do painel, e a aba **Interior** volta. Peça nova do Quartel que fica do 2º andar
+  para cima precisa de um prefixo de `CUTAWAY_PART_PREFIXES.barracks`.
 
 Cuidados:
 

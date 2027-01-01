@@ -23,6 +23,7 @@ import {
 import {
   BARRACKS_TIER_MILESTONES,
   formatTrainingClock,
+  getBarracksBatchCapacity,
   getBarracksLevelTable,
   getBarracksRecommendations,
   getBarracksStats,
@@ -60,6 +61,8 @@ export interface BarracksModalProps {
   onUpgrade: (plotId: string) => void;
   onCancelConstruction: (plotId: string) => void;
   onFocusPlot?: (plotId: string) => void;
+  /** Volta para o painel do interior (ausente enquanto o Quartel está em obra). */
+  onBackToInterior?: () => void;
 }
 
 const TROOP_ORDER: TroopType[] = ['shield', 'archer', 'knight'];
@@ -169,10 +172,12 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
   onUpgrade,
   onCancelConstruction,
   onFocusPlot,
+  onBackToInterior,
 }) => {
   const rt = state.plots[def.id] ?? { level: 1 };
   const lv = Math.max(1, rt.level);
   const stats = useMemo(() => getBarracksStats(lv), [lv]);
+  const capacity = getBarracksBatchCapacity(lv, state.plots[def.id]);
   const nextStats = lv < MAX_BUILDING_LEVEL ? getBarracksStats(lv + 1) : null;
   const levelTable = useMemo(() => getBarracksLevelTable(), []);
   const bonusSpeedPct = useMemo(() => getBonusTrainingSpeedPct(state), [state]);
@@ -392,7 +397,7 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
                   <div className="flex items-center justify-between px-3 py-2">
                     <span className="font-bold text-[#5a4d36]">Capacidade de Treinamento</span>
                     <span className="font-black tabular-nums text-[#3a3124]">
-                      {stats.trainingCapacity}
+                      {capacity}
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-3 py-2">
@@ -652,7 +657,7 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
                   {/* Original vs boosted duration preview */}
                   <div className="flex items-center justify-between text-[10.5px] font-extrabold text-[#5e5038]">
                     <span>
-                      Capacidade do lote: <strong className="tabular-nums">{stats.trainingCapacity}</strong>
+                      Capacidade do lote: <strong className="tabular-nums">{capacity}</strong>
                     </span>
                     <span className="inline-flex items-center gap-1 tabular-nums">
                       <span className="line-through text-[#8c7e65]">
@@ -696,8 +701,10 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
                     <div className="flex items-center justify-between px-3 py-2">
                       <span className="font-bold text-[#5a4d36]">Capacidade de Treinamento</span>
                       <span className="font-black tabular-nums">
-                        {stats.trainingCapacity}{' '}
-                        <span className="text-[#4f7222]">→ {nextStats.trainingCapacity}</span>
+                        {capacity}{' '}
+                        <span className="text-[#4f7222]">
+                          → {getBarracksBatchCapacity(lv + 1, state.plots[def.id])}
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-center justify-between px-3 py-2">
@@ -811,8 +818,10 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
           )}
         </div>
 
-        {/* Bottom 3-action radial/tab strip matching screenshot (Detalhes / Aprimorar / Treinar) */}
-        <div className="grid grid-cols-3 gap-2 p-2.5 bg-[#dfd3b8] border-t-[2px] border-[#b4a688] shrink-0">
+        {/* Abas de baixo: Detalhes / Aprimorar / Treinar / Interior (fora de obra) */}
+        <div
+          className={`grid ${onBackToInterior ? 'grid-cols-4' : 'grid-cols-3'} gap-2 p-2.5 bg-[#dfd3b8] border-t-[2px] border-[#b4a688] shrink-0`}
+        >
           {[
             { id: 'detalhes' as const, label: 'Detalhes', icon: FileText },
             { id: 'aprimorar' as const, label: 'Aprimorar', icon: ArrowUpCircle },
@@ -836,6 +845,17 @@ export const BarracksModal: React.FC<BarracksModalProps> = ({
               </button>
             );
           })}
+          {onBackToInterior && (
+            <button
+              type="button"
+              data-testid="barracks-tab-interior"
+              onClick={onBackToInterior}
+              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded-[8px] border-[2px] text-[11.5px] font-black cursor-pointer transition-colors bg-[#faf7ee] hover:bg-[#f2ede0] border-[#a99878] text-[#493c28]"
+            >
+              <Users className="w-4 h-4" />
+              Interior
+            </button>
+          )}
         </div>
       </div>
     </div>
