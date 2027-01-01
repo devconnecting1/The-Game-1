@@ -380,6 +380,12 @@ local INTERIOR_FURNITURE = {
 		{ id = "boneco",        name = "Boneco de Treino",  startLv = 0, maxLv = 10, baseGold = 25, stepGold = 20, foodPerLv = 0, goldPerLv = 0, powerPerLv = 45 },
 		{ id = "mesa_comando",  name = "Mesa de Comando",   startLv = 0, maxLv = 10, baseGold = 40, stepGold = 30, foodPerLv = 0, goldPerLv = 0, powerPerLv = 15, capPerLv = 2 },
 	},
+	keep = {
+		{ id = "trono",       name = "Trono Real",       startLv = 1, maxLv = 10, baseGold = 40, stepGold = 35, foodPerLv = 0, goldPerLv = 0, powerPerLv = 80 },
+		{ id = "mesa_guerra", name = "Mesa de Guerra",   startLv = 1, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 0, goldPerLv = 2, powerPerLv = 40 },
+		{ id = "cofre",       name = "Cofre Real",       startLv = 0, maxLv = 10, baseGold = 50, stepGold = 40, foodPerLv = 0, goldPerLv = 6, powerPerLv = 20 },
+		{ id = "banquete",    name = "Mesa de Banquete", startLv = 0, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 5, goldPerLv = 0, powerPerLv = 20 },
+	},
 }
 
 local function getFurnitureSpec(kind, furnitureId)
@@ -4095,6 +4101,11 @@ do
 		suporte_armas = { "BarArmBase", "BarArmPost", "BarArmRail", "BarArmBlade", "BarArmGrip", "BarArmGuard" },
 		boneco        = { "BarDummy" },
 		mesa_comando  = { "BarMesa" },
+		-- Salão do Trono (Castelo)
+		trono       = { "KeepThrone", "KeepDais" },
+		mesa_guerra = { "KeepMap" },
+		cofre       = { "KeepVault" },
+		banquete    = { "KeepFeast" },
 	}
 
 	local FURNITURE_CAMERA_ANGLES = {
@@ -4102,6 +4113,10 @@ do
 		suporte_armas = { yaw = -0.35, pitch = 0.3 },
 		boneco        = { yaw = -0.5,  pitch = 0.38 },
 		mesa_comando  = { yaw = -0.62, pitch = 0.6 },
+		trono       = { yaw = -0.4,  pitch = 0.36 },
+		mesa_guerra = { yaw = -0.62, pitch = 0.62 },
+		cofre       = { yaw = -0.5,  pitch = 0.46 },
+		banquete    = { yaw = -0.75, pitch = 0.56 },
 		forno       = { yaw = 0.72,  pitch = 0.44 },
 		aparador    = { yaw = -0.52, pitch = 0.50 },
 		mesa        = { yaw = -0.62, pitch = 0.56 },
@@ -4405,7 +4420,7 @@ do
 		end
 
 		-- Canonical yaw=0 prefab lets all 4 Abrigos (casa1..4) share identical cached 3D furniture previews
-		local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or "cozinha"
+		local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or (kind == "keep" and "centro") or "cozinha"
 		local srcRows = PREFABS[canonicalPlot .. ":t" .. tostring(tier)] or PREFABS[canonicalPlot .. ":t1"] or PREFABS[plotId .. ":t1"]
 		local prefixes = FURNITURE_PART_MATCHERS[furnId]
 		local filtered = {}
@@ -4488,10 +4503,16 @@ local CLIENT_INTERIOR_FURNITURE = {
 		{ id = "boneco",        name = "Boneco de Treino",  desc = "Treino diário deixa a guarnição mais forte.", startLv = 0, maxLv = 10, baseGold = 25, stepGold = 20, powerPerLv = 45 },
 		{ id = "mesa_comando",  name = "Mesa de Comando",   desc = "Com o mapa na mesa, cada lote sai mais organizado e maior.", startLv = 0, maxLv = 10, baseGold = 40, stepGold = 30, capPerLv = 2, powerPerLv = 15 },
 	},
+	keep = {
+		{ id = "trono",       name = "Trono Real",       desc = "Um trono à altura do reino impõe respeito e aumenta o poder.", startLv = 1, maxLv = 10, baseGold = 40, stepGold = 35, foodPerLv = 0, goldPerLv = 0, powerPerLv = 80 },
+		{ id = "mesa_guerra", name = "Mesa de Guerra",   desc = "Com o mapa aberto, o conselho cuida melhor das rotas e da defesa.", startLv = 1, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 0, goldPerLv = 2, powerPerLv = 40 },
+		{ id = "cofre",       name = "Cofre Real",       desc = "Guarda os impostos com segurança e faz o ouro render mais.", startLv = 0, maxLv = 10, baseGold = 50, stepGold = 40, foodPerLv = 0, goldPerLv = 6, powerPerLv = 20, worker = true, recommended = true },
+		{ id = "banquete",    name = "Mesa de Banquete", desc = "Banquetes organizados aproveitam melhor a comida do reino.", startLv = 0, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 5, goldPerLv = 0, powerPerLv = 20 },
+	},
 }
 
 local function hasCutawayInterior(kind)
-	return kind == "kitchen" or kind == "cottage" or kind == "barracks"
+	return kind == "kitchen" or kind == "cottage" or kind == "barracks" or kind == "keep"
 end
 
 local function getClientFurnitureLv(kind, st, spec)
@@ -6194,7 +6215,8 @@ local function renderPlotModal(plotId, st, def)
 			)
 			renderTowerSellControls(plotId, def, st, displayLabel, 138)
 		end
-	elseif hasCutawayInterior(def.kind) and lv > 0 and showOuterUpgradePlotId ~= plotId then
+	elseif hasCutawayInterior(def.kind) and lv > 0 and showOuterUpgradePlotId ~= plotId
+		and not (def.kind == "keep" and showOuterUpgradePlotId == "janela") then
 		clearLocalPreviewGhost()
 		applyCutawayRoof(plotId, def.kind, st)
 		modalBg.BackgroundTransparency = 1
@@ -6374,7 +6396,16 @@ local function renderPlotModal(plotId, st, def)
 			-- Clean 2x2 stat grid matching the Web panel (Tempo, Atributos, Produção, Moradores)
 			local nextLvVal = math.min(activeItem.maxLv, activeLv + 1)
 			local statTiles
-			if def.kind == "barracks" then
+			if def.kind == "keep" then
+				local gained = activeLv - activeItem.startLv
+				local nextOk = activeLv < activeItem.maxLv
+				statTiles = {}
+				for _, info in ipairs({ { "Ouro/min", activeItem.goldPerLv }, { "Comida/min", activeItem.foodPerLv }, { "Poder", activeItem.powerPerLv } }) do
+					if info[2] > 0 then
+						table.insert(statTiles, { info[1], "+" .. tostring(gained * info[2]), nextOk and ("+" .. tostring(info[2])) or "" })
+					end
+				end
+			elseif def.kind == "barracks" then
 				local gained = activeLv - activeItem.startLv
 				local nextOk = activeLv < activeItem.maxLv
 				statTiles = {}
@@ -6512,11 +6543,38 @@ local function renderPlotModal(plotId, st, def)
 					renderPlotModal(plotId, localPlotState[plotId], def)
 				end)
 			end
+			if def.kind == "keep" then
+				-- Castelo: o salão é a entrada; a janela de status continua a um toque
+				local janelaBtn = Instance.new("TextButton")
+				janelaBtn.Size = UDim2.new(0, 96, 0, 28)
+				janelaBtn.Position = UDim2.new(1, -96, 0, 128)
+				janelaBtn.BackgroundColor3 = Color3.fromRGB(141, 156, 72)
+				janelaBtn.Text = "Visão Geral"
+				janelaBtn.Font = Enum.Font.GothamBlack
+				janelaBtn.TextSize = 11
+				janelaBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				janelaBtn.ZIndex = 14
+				janelaBtn.Parent = content
+				addCorner(janelaBtn, 6)
+				addBorderStroke(janelaBtn, Color3.fromRGB(79, 88, 39), 1.4, 0)
+				stripTextOutline(janelaBtn)
+				janelaBtn.MouseButton1Click:Connect(function()
+					showOuterUpgradePlotId = "janela"
+					restoreCutawayPlot()
+					setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+					modalTitle.TextXAlignment = Enum.TextXAlignment.Left
+					renderPlotModal(plotId, localPlotState[plotId], def)
+				end)
+			end
 			evoBtn.MouseButton1Click:Connect(function()
 				if def.kind == "barracks" then barracksTab = "detalhes" end
 				showOuterUpgradePlotId = plotId
 				restoreCutawayPlot()
-				setCameraGoal(Vector3.new(def.x - 10, 30, def.z + 36), Vector3.new(def.x, 10.5, def.z - 4))
+				if def.kind == "keep" then
+					setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+				else
+					setCameraGoal(Vector3.new(def.x - 10, 30, def.z + 36), Vector3.new(def.x, 10.5, def.z - 4))
+				end
 				modalBg.BackgroundTransparency = 0.84
 				modalTitle.TextXAlignment = Enum.TextXAlignment.Center
 				renderPlotModal(plotId, localPlotState[plotId], def)
@@ -6524,6 +6582,8 @@ local function renderPlotModal(plotId, st, def)
 		else
 			local resList = isKitchen
 				and { { "Alden · Cozinheiro", "Forno — Preparando refeições" }, { "Marta · Ajudante", "Aparador — Organizando a fila" } }
+				or def.kind == "keep"
+				and { { "Helena · Conselheira", "Mesa de Guerra — Planejando a defesa" }, { "Otávio · Tesoureiro", "Cofre Real — Contando os impostos" } }
 				or def.kind == "barracks"
 				and { { "Sargento Nunes · Instrutor", "Boneco de Treino — Treinando recrutas" }, { "Iara · Armeira", "Suporte de Armas — Afiando as lâminas" } }
 				or { { "Bento · Morador", "Beliche — Descansando no abrigo" }, { "Lívia · Artesã", "Mesa Comunitária — Organizando suprimentos" } }
@@ -7264,6 +7324,36 @@ local function renderPlotModal(plotId, st, def)
 			end)
 		end
 
+		do
+			local salaoBtn = Instance.new("TextButton")
+			salaoBtn.Size = UDim2.new(0, 84, 0, 28)
+			salaoBtn.Position = UDim2.new(1, -222, 0, 7)
+			salaoBtn.BackgroundColor3 = Color3.fromRGB(141, 156, 72)
+			salaoBtn.Text = "Interior"
+			salaoBtn.Font = Enum.Font.GothamBlack
+			salaoBtn.TextSize = 12
+			salaoBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			salaoBtn.ZIndex = 15
+			salaoBtn.Parent = modalHeader
+			addCorner(salaoBtn, 6)
+			addBorderStroke(salaoBtn, Color3.fromRGB(79, 88, 39), 1.8, 0)
+			stripTextOutline(salaoBtn)
+			salaoBtn.MouseButton1Click:Connect(function()
+				showOuterUpgradePlotId = nil
+				setCameraGoal(Vector3.new(def.x - 2, 40, def.z + 27), Vector3.new(def.x, 2, def.z + 5))
+				renderPlotModal(plotId, localPlotState[plotId], def)
+			end)
+			local salaoCleanup = Instance.new("Frame")
+			salaoCleanup.Size = UDim2.new(0, 0, 0, 0)
+			salaoCleanup.BackgroundTransparency = 1
+			salaoCleanup.Parent = content
+			salaoCleanup.AncestryChanged:Connect(function()
+				if not salaoCleanup.Parent and salaoBtn.Parent then
+					salaoBtn:Destroy()
+				end
+			end)
+		end
+
 		local sTitle = Instance.new("TextLabel")
 		sTitle.Size = UDim2.new(1, 0, 0, 22)
 		sTitle.Position = UDim2.new(0, 0, 0, 0)
@@ -7557,7 +7647,7 @@ local function renderPlotModal(plotId, st, def)
 	end
 end
 
-function openPlotModalLocal(plotId, sobATela)
+function openPlotModalLocal(plotId, sobATela, peloToque)
 	if Tela.ocupada() and not sobATela then return end
 	if visitingSnapshot ~= nil then
 		showActionNotice("info", "Visitando " .. tostring(visitingSnapshot.name) .. " (somente leitura). Volte para sua base para construir.")
@@ -7572,7 +7662,12 @@ function openPlotModalLocal(plotId, sobATela)
 	isModalFocused = true
 	if plotId == "centro" or def.kind == "keep" then
 		currentZone = "base"
-		setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+		showOuterUpgradePlotId = (not peloToque) and "janela" or nil
+		if peloToque and (st.level or 0) > 0 and not st.construction then
+			setCameraGoal(Vector3.new(def.x - 2, 40, def.z + 27), Vector3.new(def.x, 2, def.z + 5))
+		else
+			setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+		end
 	elseif def.zone == "globais" then
 		currentZone = "globais"
 		if def.kind == "leaderboard" then
@@ -7647,7 +7742,7 @@ for id, def in pairs(PLOT_DEFS) do
 	cd.MaxActivationDistance = 500
 	cd.Parent = hit
 	cd.MouseClick:Connect(function()
-		openPlotModalLocal(id)
+		openPlotModalLocal(id, false, true)
 	end)
 end
 

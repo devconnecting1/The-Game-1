@@ -75,10 +75,15 @@ Visual (pedido do dono):
   200 mil caracteres por script.
 - O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
   câmera. Os ids dos lugares já salvos não podem mudar: lugar novo entra depois dos antigos.
-- Interiores: Cozinha, Abrigo e Quartel abrem ao tocar (sem telhado) e têm quatro móveis cada.
+- Interiores: Cozinha, Abrigo, Quartel e Castelo (Salão do Trono) abrem ao tocar (sem telhado) e
+  têm quatro móveis cada.
   No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
   **Treinar** do painel, e a aba **Interior** volta. Peça nova do Quartel que fica do 2º andar
   para cima precisa de um prefixo de `CUTAWAY_PART_PREFIXES.barracks`.
+- Castelo: o toque no prédio abre o salão; **Visão Geral** abre a janela de status e evolução, e
+  **Interior** volta. Atalhos (guia, obras, recomendações) abrem a janela direto. Os móveis dão
+  ouro, comida e poder. Peça nova acima das paredes do salão precisa de um prefixo de
+  `CUTAWAY_PART_PREFIXES.keep`.
 
 Cuidados:
 
