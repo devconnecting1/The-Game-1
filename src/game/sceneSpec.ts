@@ -125,8 +125,18 @@ export function getPlotFocusCamera(
   plotId: string,
   x: number,
   z: number,
-  kind: string
+  kind: string,
+  /** Castelo: `true` enquadra o Salão do Trono aberto; sem ele, o prédio por fora. */
+  interior = false
 ): CameraPreset {
+  if ((plotId === 'centro' || kind === 'keep') && interior) {
+    return {
+      id: 'focus-salao-do-trono',
+      label: 'Salão do Trono',
+      position: [x - 2, 40, z + 27],
+      target: [x, 2, z + 5],
+    };
+  }
   if (plotId === 'centro' || kind === 'keep') {
     return {
       id: 'focus-centro',

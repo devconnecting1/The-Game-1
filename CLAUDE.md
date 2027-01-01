@@ -64,10 +64,15 @@ Visual (pedido do dono):
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
 - O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
   caracteres por script.
-- Interiores: Cozinha, Abrigo e Quartel abrem ao tocar (sem telhado) e têm quatro móveis cada.
+- Interiores: Cozinha, Abrigo, Quartel e Castelo (Salão do Trono) abrem ao tocar (sem telhado) e
+  têm quatro móveis cada.
   No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
   **Treinar** do painel, e a aba **Interior** volta. Peça nova do Quartel que fica do 2º andar
   para cima precisa de um prefixo de `CUTAWAY_PART_PREFIXES.barracks`.
+- Castelo: o toque no prédio abre o salão; **Visão Geral** abre a janela de status e evolução, e
+  **Interior** volta. Atalhos (guia, obras, recomendações) abrem a janela direto. Os móveis dão
+  ouro, comida e poder. Peça nova acima das paredes do salão precisa de um prefixo de
+  `CUTAWAY_PART_PREFIXES.keep`.
 
 Cuidados:
 
