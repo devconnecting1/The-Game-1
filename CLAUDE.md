@@ -107,6 +107,16 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
 - Ranking e visita entre jogadores de verdade só existem no Roblox (DataStore); na web são
   demonstração.
 
+### Relação entre reinos
+
+Ninguém escolhe a relação: ela sai sozinha, nesta ordem. Mesma aliança é **aliado** (azul) e
+não dá para atacar; atacar deixa **inimigo** (vermelho) até 24 h depois da batalha
+(`BOT_RULES.rivalSeconds`); amigo do Roblox é **amarelo**; o resto é **neutro**. A regra está em
+`resolveCastleRelation` (web) e copiada à mão em `liveRelationOf` (`worldLuau.ts`); o servidor
+confere a aliança e guarda o prazo em `gatherLuau.ts`. Na web não há amigos do Roblox:
+`WEB_DEMO_FRIEND_ID` faz esse papel. Os textos das recomendações do cartão vêm de
+`CASTLE_REC_TEXT` nos dois lados; o desenho do cartão é escrito à parte.
+
 ## Onde a web e o Roblox divergem hoje
 
 As que o teste de paridade conhece estão em `KNOWN_DIFFERENCES`

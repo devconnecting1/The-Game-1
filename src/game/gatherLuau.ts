@@ -59,7 +59,7 @@ local function save(userId)
 end
 
 local function sanitize(saved)
-	local state = { marches = {}, rest = {} }
+	local state = { marches = {}, rest = {}, rivals = {} }
 	if typeof(saved) ~= "table" then return state end
 	for _, march in ipairs(typeof(saved.marches) == "table" and saved.marches or {}) do
 		if typeof(march) == "table" and places[march.placeId] and tonumber(march.returnAt) and tonumber(march.amount)
@@ -71,6 +71,11 @@ local function sanitize(saved)
 	for id, untilTime in pairs(typeof(saved.rest) == "table" and saved.rest or {}) do
 		if places[id] and tonumber(untilTime) and untilTime > now() then
 			state.rest[id] = untilTime
+		end
+	end
+	for id, untilTime in pairs(typeof(saved.rivals) == "table" and saved.rivals or {}) do
+		if places[id] and tonumber(untilTime) and untilTime > now() then
+			state.rivals[id] = untilTime
 		end
 	end
 	return state
@@ -124,6 +129,11 @@ request.OnServerEvent:Connect(function(player, placeId)
 		return
 	end
 	if isBot then
+		local tag = player:GetAttribute("AliancaTag")
+		if typeof(tag) == "string" and tag ~= "" and place.alianca == tag then
+			notice:FireClient(player, "warn", "Este reino é da sua aliança. Não dá para atacar um aliado.")
+			return
+		end
 		local power = player:GetAttribute("ForcaTropas") or 0
 		local needed = ATTACK.forca[place.level]
 		if power < needed then
@@ -146,6 +156,8 @@ request.OnServerEvent:Connect(function(player, placeId)
 		leaveAt = leaveAt,
 		returnAt = leaveAt + travel,
 	})
+	-- Quem você ataca fica inimigo até 24 h depois da batalha
+	if isBot then state.rivals[placeId] = leaveAt + ATTACK.rival end
 	publish(player)
 	save(player.UserId)
 end)
@@ -177,10 +189,12 @@ local function finish(player)
 			end
 		end
 	end
-	for id, untilTime in pairs(state.rest) do
-		if untilTime <= time then
-			state.rest[id] = nil
-			changed = true
+	for _, list in ipairs({ state.rest, state.rivals }) do
+		for id, untilTime in pairs(list) do
+			if untilTime <= time then
+				list[id] = nil
+				changed = true
+			end
 		end
 	end
 	if changed then

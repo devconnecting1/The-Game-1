@@ -25,17 +25,25 @@ import {
   type PropInstance,
   type WorldPart,
 } from './worldMapSpec';
-import { BOT_RULES, botPower, GATHER_RULES, maxGatherTeams } from './gathering';
+import { BOT_RULES, botAllianceTag, botPower, GATHER_RULES, maxGatherTeams } from './gathering';
 import { CASTLE_THEMES, type CastleTier } from './castleTheme';
-import { TROOP_SPECS, type TroopType } from './kingdomState';
+import {
+  ALLIANCE_UNLOCK_KEEP_LEVEL,
+  createInitialKingdomState,
+  GLOBAL_AREA_UNLOCK_KEEP_LEVEL,
+  REQUIRED_BASE_RESOURCE_PLOTS,
+  TERRENO_UNLOCK_KEEP_LEVEL,
+  TROOP_SPECS,
+  type TroopType,
+} from './kingdomState';
 import {
   buildBotCastleProfile,
   buildBotScoutReport,
+  CASTLE_REC_TEXT,
   CASTLE_RELATION_STYLES,
   CITY_BONUS_LABELS,
   type CastleRelation,
 } from './worldCastleIntel';
-import { createInitialKingdomState } from './kingdomState';
 
 /** O mundo fica longe da vila, no eixo X, para um nunca aparecer no outro. */
 export const WORLD_ROBLOX_ORIGIN_X = 6000;
@@ -116,7 +124,10 @@ export function buildWorldDataLuau(): string {
 
   const places = map.places.map((p) => {
     const info = PLACE_INFO[p.kind];
-    const model = p.kind === 'bot' ? `model=${lua(`bot${cityTier(p.level)}`)},` : '';
+    const model =
+      p.kind === 'bot'
+        ? `model=${lua(`bot${cityTier(p.level)}`)},alianca=${lua(botAllianceTag(p.id) ?? '')},`
+        : '';
     return `\t\t{id=${lua(p.id)},kind=${lua(p.kind)},${model}name=${lua(p.name ?? info.name)},about=${lua(info.description)},level=${p.level},x=${num(p.x, 1)},z=${num(p.z, 1)},yaw=${num(p.yaw, 3)},scale=${PLACE_SCALE[p.kind]},label=${placeLabelHeight(p, 1)},chunk=${lua(chunkKey(p.x, p.z))}},`;
   });
 
@@ -150,6 +161,7 @@ return {
 		base = ${BOT_RULES.battleBaseSeconds},
 		porNivelSegundos = ${BOT_RULES.battlePerLevelSeconds},
 		descanso = ${BOT_RULES.restSeconds},
+		rival = ${BOT_RULES.rivalSeconds},
 	},
 	regions = {${Object.entries(REGION_NAMES)
     .map(([id, name]) => `${id}=${lua(name)}`)
@@ -185,7 +197,7 @@ function buildCastleIntelLuau(): string {
       const towers = scout.towerSummary
         .map((t) => `{name=${lua(t.name)},count=${t.count},level=${t.level}}`)
         .join(',');
-      return `\t[${lua(p.id)}] = {governor=${lua(profile.governorName)},id=${lua(profile.governorId)},tag=${lua(profile.allianceTag ?? '')},alliance=${lua(profile.allianceName)},relation=${lua(profile.relation)},power=${profile.power},kills=${profile.kills},likes=${profile.baseLikes},tier=${profile.tier},tierName=${lua(profile.tierName)},troops={archer=${scout.estimatedTroops.archer},shield=${scout.estimatedTroops.shield},knight=${scout.estimatedTroops.knight}},towers={${towers}},eq={${eq}}},`;
+      return `\t[${lua(p.id)}] = {governor=${lua(profile.governorName)},id=${lua(profile.governorId)},tag=${lua(profile.allianceTag ?? '')},alliance=${lua(profile.allianceName)},power=${profile.power},kills=${profile.kills},likes=${profile.baseLikes},tier=${profile.tier},tierName=${lua(profile.tierName)},troops={archer=${scout.estimatedTroops.archer},shield=${scout.estimatedTroops.shield},knight=${scout.estimatedTroops.knight}},towers={${towers}},eq={${eq}}},`;
     })
     .join('\n');
 
@@ -227,6 +239,13 @@ ${troops}
 	},
 	relations = {
 ${relations}
+	},
+	required = {${REQUIRED_BASE_RESOURCE_PLOTS.map(lua).join(',')}},
+	unlock = {global=${GLOBAL_AREA_UNLOCK_KEEP_LEVEL},terrain=${TERRENO_UNLOCK_KEEP_LEVEL},alliance=${ALLIANCE_UNLOCK_KEEP_LEVEL}},
+	text = {
+${Object.entries(CASTLE_REC_TEXT)
+  .map(([key, value]) => `\t\t${key}=${lua(value)},`)
+  .join('\n')}
 	},
 }`;
 }
@@ -471,13 +490,8 @@ local function ensureWorld()
 end
 
 local botLabels = {}
-local castleRelations = {}
 local function rgbOf(t) return Color3.fromRGB(t[1], t[2], t[3]) end
 local function relStyleOf(rel) return CASTLE_INTEL.relations[rel] or CASTLE_INTEL.relations.neutral end
-local function baseRelationOf(place)
-	local info = CASTLE_INTEL.bots[place.id]
-	return castleRelations[place.id] or (info and info.relation) or "neutral"
-end
 
 local function addBillboard(folder, place)
 	local anchor = Instance.new("Part")
@@ -504,7 +518,8 @@ local function addBillboard(folder, place)
 	board.LightInfluence = 0
 	board.Parent = anchor
 
-	local st = isBot and relStyleOf(baseRelationOf(place)) or nil
+	-- A cor certa chega em paintBotLabels
+	local st = isBot and relStyleOf("neutral") or nil
 	local badge = Instance.new("TextLabel")
 	badge.Size = UDim2.fromOffset(22, 22)
 	badge.BackgroundColor3 = st and rgbOf(st.badgeBg) or Color3.fromRGB(59, 49, 36)
@@ -816,13 +831,13 @@ for _, place in ipairs(DATA.places) do
 	placeById[place.id] = place
 end
 
-local coleta = { marches = {}, rest = {} }
+local coleta = { marches = {}, rest = {}, rivals = {} }
 local function readColeta()
 	local raw = player:GetAttribute("Coleta")
 	if not raw then return end
 	local ok, value = pcall(HttpService.JSONDecode, HttpService, raw)
 	if ok and typeof(value) == "table" then
-		coleta = { marches = value.marches or {}, rest = value.rest or {} }
+		coleta = { marches = value.marches or {}, rest = value.rest or {}, rivals = value.rivals or {} }
 	end
 end
 player:GetAttributeChangedSignal("Coleta"):Connect(readColeta)
@@ -915,13 +930,16 @@ end)
 local castleFavorites = {}
 local castleLikes = {}
 
+-- A relação sai sozinha, na mesma ordem da web: aliança, ataque (24 h), amigo, neutro
 local function liveRelationOf(place)
 	if place.kind ~= "bot" then return "ally" end
-	local time = Workspace:GetServerTimeNow()
-	if marchAt(place.id) or (coleta.rest[place.id] or 0) > time then
+	local info = CASTLE_INTEL.bots[place.id]
+	local tag = player:GetAttribute("AliancaTag")
+	if info and typeof(tag) == "string" and tag ~= "" and info.tag == tag then return "ally" end
+	if marchAt(place.id) or (coleta.rivals[place.id] or 0) > Workspace:GetServerTimeNow() then
 		return "enemy"
 	end
-	return baseRelationOf(place)
+	return "neutral"
 end
 
 local function paintBotLabels()
@@ -1102,121 +1120,288 @@ local GOLD_BTN = Color3.fromRGB(217, 164, 46) -- Ouro nativo
 castleCard = Instance.new("Frame")
 castleCard.Name = "CastleInfoCard"
 castleCard.AnchorPoint = Vector2.new(1, 0)
-castleCard.Position = UDim2.new(1, -12, 0, 12)
-castleCard.Size = UDim2.fromOffset(296, 344)
+castleCard.Position = UDim2.new(1, -12, 0, 16)
+castleCard.Size = UDim2.fromOffset(304, 420)
 castleCard.BackgroundColor3 = CREAM
 castleCard.BorderSizePixel = 0
 castleCard.Visible = false
 castleCard.Active = true
 castleCard.Parent = gui
-corner(castleCard, 13)
+corner(castleCard, 12)
 border(castleCard)
 
-local cHeader = Instance.new("Frame")
-cHeader.Size = UDim2.new(1, 0, 0, 70)
-cHeader.BackgroundColor3 = Color3.fromRGB(180, 166, 136)
-cHeader.BorderSizePixel = 0
-cHeader.Parent = castleCard
-corner(cHeader, 12)
+-- Cartão igual ao da web: cabeçalho, nome, relação, tabela, recomendações e botões
+local Cartao = {}
+local cCoords, cAvatarBtn, cLikeBtn, cFavBtn, cShareBtn, cCloseBtn, cName, cSub, cBtnA, cBtnB, cBtnC
+do
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.fromScale(1, 1)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 3
+scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+scroll.CanvasSize = UDim2.new()
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = castleCard
+corner(scroll, 12)
+local list = Instance.new("UIListLayout")
+list.SortOrder = Enum.SortOrder.LayoutOrder
+list.Parent = scroll
 
-local cCoords = Instance.new("TextLabel")
-cCoords.BackgroundTransparency = 1
-cCoords.Position = UDim2.fromOffset(10, 16)
-cCoords.Size = UDim2.fromOffset(92, 38)
-cCoords.TextColor3 = Color3.fromRGB(47, 39, 27)
-cCoords.Font = Enum.Font.GothamBlack
-cCoords.TextSize = 11
+local function section(order, height)
+	local f = Instance.new("Frame")
+	f.LayoutOrder = order
+	f.Size = UDim2.new(1, 0, 0, height)
+	f.BackgroundTransparency = 1
+	f.BorderSizePixel = 0
+	f.Parent = scroll
+	return f
+end
+
+local function label(parent, pos, size, textSize, color, font)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = pos
+	l.Size = size
+	l.TextSize = textSize
+	l.TextColor3 = color
+	l.Font = font or Enum.Font.GothamBlack
+	l.Text = ""
+	l.Parent = parent
+	return l
+end
+
+local function outline(obj, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color
+	s.Thickness = thickness or 1
+	s.Parent = obj
+	return s
+end
+
+local function dot(parent, size, pos, color, radius)
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	corner(f, radius or 12)
+	return f
+end
+
+local header = section(1, 78)
+header.BackgroundTransparency = 0
+header.BackgroundColor3 = Color3.fromRGB(180, 166, 136)
+corner(header, 12)
+cCoords = label(header, UDim2.fromOffset(10, 22), UDim2.fromOffset(96, 36), 11, Color3.fromRGB(47, 39, 27))
 cCoords.TextXAlignment = Enum.TextXAlignment.Left
 cCoords.TextWrapped = true
-cCoords.Parent = cHeader
-
-local cAvatarBtn = makeStyledBtn(cHeader, "", UDim2.new(0.5, -28, 0, 7), UDim2.fromOffset(56, 56), Color3.fromRGB(241, 236, 222), Color3.fromRGB(59, 49, 36), Color3.fromRGB(61, 52, 40))
-
-local cLikeBtn = Instance.new("TextButton")
+cAvatarBtn = makeStyledBtn(header, "", UDim2.new(0.5, -30, 0, 10), UDim2.fromOffset(60, 60), Color3.fromRGB(241, 236, 222), ESPRESSO, ESPRESSO)
+-- Lupa no canto do retrato: abre o Perfil do Governador
+local lupa = dot(cAvatarBtn, UDim2.fromOffset(20, 20), UDim2.new(1, -21, 1, -21), ESPRESSO, 10)
+lupa.ZIndex = 5
+local lente = dot(lupa, UDim2.fromOffset(8, 8), UDim2.fromOffset(4, 4), ESPRESSO, 4)
+lente.ZIndex = 6
+outline(lente, CREAM, 1.5)
+local cabo = dot(lupa, UDim2.fromOffset(6, 2), UDim2.fromOffset(11, 13), CREAM, 1)
+cabo.Rotation = 45
+cabo.ZIndex = 6
+cLikeBtn = Instance.new("TextButton")
 cLikeBtn.AnchorPoint = Vector2.new(1, 0)
-cLikeBtn.Position = UDim2.new(1, -10, 0, 28)
-cLikeBtn.Size = UDim2.fromOffset(58, 30)
-cLikeBtn.BackgroundColor3 = Color3.fromRGB(160, 65, 54)
+cLikeBtn.Position = UDim2.new(1, -10, 0, 22)
+cLikeBtn.Size = UDim2.fromOffset(48, 44)
+cLikeBtn.BackgroundTransparency = 1
 cLikeBtn.BorderSizePixel = 0
-cLikeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+cLikeBtn.RichText = true
+cLikeBtn.TextColor3 = Color3.fromRGB(47, 39, 27)
 cLikeBtn.Font = Enum.Font.GothamBlack
 cLikeBtn.TextSize = 11
-cLikeBtn.Parent = cHeader
-corner(cLikeBtn, 8)
-local cLikeStroke = Instance.new("UIStroke")
-cLikeStroke.Color = Color3.fromRGB(92, 34, 27)
-cLikeStroke.Thickness = 1.2
-cLikeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-cLikeStroke.Parent = cLikeBtn
+cLikeBtn.Parent = header
 
-local cFavBtn = makeStyledBtn(castleCard, "★", UDim2.new(1, -92, 0, -10), UDim2.fromOffset(26, 26), GOLD_BTN, Color3.fromRGB(124, 64, 0), Color3.fromRGB(61, 52, 40))
-local cShareBtn = makeStyledBtn(castleCard, "ID", UDim2.new(1, -62, 0, -10), UDim2.fromOffset(28, 26), Color3.fromRGB(164, 147, 96), Color3.fromRGB(255, 255, 255), Color3.fromRGB(61, 52, 40))
+local names = section(2, 44)
+cName = label(names, UDim2.fromOffset(10, 8), UDim2.new(1, -20, 0, 18), 15, Color3.fromRGB(42, 33, 23))
+cSub = label(names, UDim2.fromOffset(10, 27), UDim2.new(1, -20, 0, 15), 11, Color3.fromRGB(110, 96, 75), Enum.Font.GothamBold)
+cSub.TextTruncate = Enum.TextTruncate.AtEnd
+
+local relation = section(3, 26)
+local badge = label(relation, UDim2.new(0.5, 0, 0, 4), UDim2.fromOffset(0, 18), 10, Color3.new(1, 1, 1))
+badge.AnchorPoint = Vector2.new(0.5, 0)
+badge.AutomaticSize = Enum.AutomaticSize.X
+badge.BackgroundTransparency = 0
+corner(badge, 6)
+local badgePad = Instance.new("UIPadding")
+badgePad.PaddingLeft = UDim.new(0, 8)
+badgePad.PaddingRight = UDim.new(0, 8)
+badgePad.Parent = badge
+local badgeLine = outline(badge, Color3.new(1, 1, 1))
+
+-- Tabela Poder / Aliança / Saque / Sua força
+local tableWrap = section(4, 0)
+tableWrap.AutomaticSize = Enum.AutomaticSize.Y
+local tablePad = Instance.new("UIPadding")
+tablePad.PaddingTop = UDim.new(0, 8)
+tablePad.Parent = tableWrap
+local tbl = Instance.new("Frame")
+tbl.Position = UDim2.fromOffset(12, 0)
+tbl.Size = UDim2.new(1, -24, 0, 0)
+tbl.AutomaticSize = Enum.AutomaticSize.Y
+tbl.BackgroundColor3 = PARCH_CARD
+tbl.BorderSizePixel = 0
+tbl.Parent = tableWrap
+corner(tbl, 9)
+outline(tbl, PARCH_LINE)
+local tblList = Instance.new("UIListLayout")
+tblList.SortOrder = Enum.SortOrder.LayoutOrder
+tblList.Parent = tbl
+
+local rows = {}
+for i, name in ipairs({ "Poder", "Aliança", "Saque", "Sua força" }) do
+	local row = Instance.new("Frame")
+	row.LayoutOrder = i
+	row.Size = UDim2.new(1, 0, 0, 24)
+	row.BackgroundTransparency = 1
+	row.Parent = tbl
+	if i > 1 then
+		local line = dot(row, UDim2.new(1, -16, 0, 1), UDim2.fromOffset(8, 0), Color3.fromRGB(236, 229, 213), 0)
+		line.ZIndex = 2
+	end
+	local left = label(row, UDim2.fromOffset(10, 0), UDim2.new(0, 70, 1, 0), 12, Color3.fromRGB(107, 93, 71), Enum.Font.GothamBold)
+	left.TextXAlignment = Enum.TextXAlignment.Left
+	left.Text = name
+	local value = label(row, UDim2.fromOffset(82, 0), UDim2.new(1, -92, 1, 0), 12, Color3.fromRGB(36, 28, 20))
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	value.TextTruncate = Enum.TextTruncate.AtEnd
+	rows[i] = { frame = row, value = value }
+end
+
+local titleWrap = section(5, 22)
+local recTitle = label(titleWrap, UDim2.fromOffset(12, 7), UDim2.new(1, -24, 0, 12), 10, Color3.fromRGB(114, 100, 78))
+recTitle.TextXAlignment = Enum.TextXAlignment.Left
+recTitle.Text = "RECOMENDAÇÕES"
+
+local TONES = {
+	ok = { bg = Color3.fromRGB(234, 246, 228), line = Color3.fromRGB(143, 191, 79), text = Color3.fromRGB(40, 69, 22), icon = "✓" },
+	warn = { bg = Color3.fromRGB(252, 240, 226), line = Color3.fromRGB(216, 140, 58), text = Color3.fromRGB(94, 52, 12), icon = "!" },
+	info = { bg = Color3.fromRGB(230, 241, 248), line = Color3.fromRGB(78, 144, 181), text = Color3.fromRGB(26, 67, 90), icon = "i" },
+	tip = { bg = Color3.fromRGB(244, 239, 225), line = Color3.fromRGB(183, 165, 130), text = Color3.fromRGB(71, 59, 41), icon = "?" },
+}
+
+local recs = {}
+for i = 1, 3 do
+	local holder = section(5 + i, 0)
+	holder.AutomaticSize = Enum.AutomaticSize.Y
+	local holderPad = Instance.new("UIPadding")
+	holderPad.PaddingBottom = UDim.new(0, 6)
+	holderPad.Parent = holder
+	local box = Instance.new("Frame")
+	box.Position = UDim2.fromOffset(12, 0)
+	box.Size = UDim2.new(1, -24, 0, 0)
+	box.AutomaticSize = Enum.AutomaticSize.Y
+	box.BorderSizePixel = 0
+	box.Parent = holder
+	corner(box, 8)
+	local line = outline(box, PARCH_LINE)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 6)
+	pad.Parent = box
+	local icon = label(box, UDim2.fromOffset(8, 0), UDim2.fromOffset(15, 15), 10, Color3.new(1, 1, 1))
+	icon.BackgroundTransparency = 0
+	corner(icon, 8)
+	local body = Instance.new("Frame")
+	body.Position = UDim2.fromOffset(29, 0)
+	body.Size = UDim2.new(1, -36, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.BackgroundTransparency = 1
+	body.Parent = box
+	local bodyList = Instance.new("UIListLayout")
+	bodyList.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyList.Padding = UDim.new(0, 2)
+	bodyList.Parent = body
+	local function line_(order, textSize, font)
+		local l = label(body, UDim2.new(), UDim2.new(1, 0, 0, 0), textSize, ESPRESSO, font)
+		l.LayoutOrder = order
+		l.AutomaticSize = Enum.AutomaticSize.Y
+		l.TextWrapped = true
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		return l
+	end
+	local title = line_(1, 11, Enum.Font.GothamBlack)
+	local detail = line_(2, 10, Enum.Font.GothamBold)
+	local action = makeStyledBtn(body, "", UDim2.new(), UDim2.fromOffset(0, 20), ESPRESSO, Color3.fromRGB(251, 248, 239), ESPRESSO)
+	action.LayoutOrder = 3
+	action.AutomaticSize = Enum.AutomaticSize.X
+	action.TextWrapped = false
+	action.TextSize = 10
+	local actionPad = Instance.new("UIPadding")
+	actionPad.PaddingLeft = UDim.new(0, 8)
+	actionPad.PaddingRight = UDim.new(0, 8)
+	actionPad.Parent = action
+	recs[i] = { holder = holder, box = box, line = line, icon = icon, title = title, detail = detail, action = action }
+	action.MouseButton1Click:Connect(function()
+		if recs[i].target and Cartao.onAction then Cartao.onAction(recs[i].target) end
+	end)
+end
+
+local buttons = section(12, 92)
+cBtnA = makeStyledBtn(buttons, "", UDim2.fromOffset(12, 6), UDim2.fromOffset(136, 38), TEAL, Color3.fromRGB(255, 255, 255), TEAL_DARK)
+cBtnB = makeStyledBtn(buttons, "", UDim2.fromOffset(156, 6), UDim2.fromOffset(136, 38), SLATE, Color3.fromRGB(255, 255, 255), Color3.fromRGB(63, 53, 36))
+cBtnC = makeStyledBtn(buttons, "", UDim2.fromOffset(12, 50), UDim2.fromOffset(280, 38), ORANGE, Color3.fromRGB(255, 255, 255), Color3.fromRGB(92, 34, 27))
+
+cFavBtn = makeStyledBtn(castleCard, "★", UDim2.new(1, -98, 0, -11), UDim2.fromOffset(28, 28), GOLD_BTN, Color3.fromRGB(124, 64, 0), ESPRESSO)
+cShareBtn = makeStyledBtn(castleCard, "ID", UDim2.new(1, -66, 0, -11), UDim2.fromOffset(28, 28), Color3.fromRGB(236, 132, 71), Color3.fromRGB(255, 255, 255), ESPRESSO)
 cShareBtn.TextSize = 10
-local cCloseBtn = makeStyledBtn(castleCard, "X", UDim2.new(1, -30, 0, -10), UDim2.fromOffset(26, 26), CREAM, Color3.fromRGB(61, 52, 40), Color3.fromRGB(61, 52, 40))
+cCloseBtn = makeStyledBtn(castleCard, "X", UDim2.new(1, -34, 0, -11), UDim2.fromOffset(28, 28), CREAM, ESPRESSO, ESPRESSO)
+cFavBtn.ZIndex, cShareBtn.ZIndex, cCloseBtn.ZIndex = 3, 3, 3
 
-local cName = Instance.new("TextLabel")
-cName.BackgroundTransparency = 1
-cName.Position = UDim2.fromOffset(10, 74)
-cName.Size = UDim2.new(1, -20, 0, 20)
-cName.TextColor3 = Color3.fromRGB(42, 33, 23)
-cName.Font = Enum.Font.GothamBlack
-cName.TextSize = 14
-cName.Parent = castleCard
+-- O cartão cresce com o conteúdo e, em tela baixa, rola por dentro
+local function fit()
+	local room = gui.AbsoluteSize.Y - 28
+	local want = list.AbsoluteContentSize.Y
+	castleCard.Size = UDim2.fromOffset(304, room > 120 and math.min(want, room) or want)
+end
+list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
-local cSub = Instance.new("TextLabel")
-cSub.BackgroundTransparency = 1
-cSub.Position = UDim2.fromOffset(10, 94)
-cSub.Size = UDim2.new(1, -20, 0, 15)
-cSub.TextColor3 = Color3.fromRGB(110, 96, 75)
-cSub.Font = Enum.Font.GothamBold
-cSub.TextSize = 10
-cSub.Parent = castleCard
+function Cartao.relation(style)
+	relation.Visible = style ~= nil
+	if not style then return end
+	badge.Text = style.label
+	badge.BackgroundColor3 = rgbOf(style.tagBg)
+	badge.TextColor3 = rgbOf(style.text)
+	badgeLine.Color = rgbOf(style.border)
+end
 
-local cRelBtn = makeStyledBtn(castleCard, "", UDim2.new(0.5, -64, 0, 111), UDim2.fromOffset(128, 19), Color3.fromRGB(72, 79, 88), Color3.fromRGB(244, 246, 248), Color3.fromRGB(220, 226, 232))
-cRelBtn.TextSize = 9
-cRelBtn.Visible = false
+function Cartao.row(i, value, color)
+	rows[i].frame.Visible = value ~= nil
+	rows[i].value.Text = value or ""
+	rows[i].value.TextColor3 = color or Color3.fromRGB(36, 28, 20)
+end
 
-local cStats = Instance.new("TextLabel")
-cStats.Position = UDim2.fromOffset(10, 134)
-cStats.Size = UDim2.new(1, -20, 0, 56)
-cStats.BackgroundColor3 = PARCH_CARD
-cStats.BorderSizePixel = 0
-cStats.TextColor3 = Color3.fromRGB(46, 37, 26)
-cStats.Font = Enum.Font.GothamBold
-cStats.TextSize = 11
-cStats.TextXAlignment = Enum.TextXAlignment.Left
-cStats.TextYAlignment = Enum.TextYAlignment.Center
-cStats.TextWrapped = true
-cStats.Parent = castleCard
-corner(cStats, 8)
-local cStatsStr = Instance.new("UIStroke")
-cStatsStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-cStatsStr.Color = PARCH_LINE
-cStatsStr.Thickness = 1.2
-cStatsStr.Parent = cStats
-
-local cRecs = Instance.new("TextLabel")
-cRecs.Position = UDim2.fromOffset(10, 195)
-cRecs.Size = UDim2.new(1, -20, 0, 62)
-cRecs.BackgroundColor3 = Color3.fromRGB(237, 242, 220)
-cRecs.BorderSizePixel = 0
-cRecs.TextColor3 = Color3.fromRGB(58, 49, 36)
-cRecs.Font = Enum.Font.GothamBold
-cRecs.TextSize = 10
-cRecs.TextXAlignment = Enum.TextXAlignment.Left
-cRecs.TextYAlignment = Enum.TextYAlignment.Top
-cRecs.TextWrapped = true
-cRecs.Parent = castleCard
-corner(cRecs, 8)
-local cRecsStr = Instance.new("UIStroke")
-cRecsStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-cRecsStr.Color = Color3.fromRGB(150, 171, 84)
-cRecsStr.Thickness = 1.2
-cRecsStr.Parent = cRecs
-
-local cBtnA = makeStyledBtn(castleCard, "", UDim2.fromOffset(10, 262), UDim2.fromOffset(134, 34), TEAL, Color3.fromRGB(255, 255, 255), TEAL_DARK)
-local cBtnB = makeStyledBtn(castleCard, "", UDim2.fromOffset(152, 262), UDim2.fromOffset(134, 34), SLATE, Color3.fromRGB(255, 255, 255), Color3.fromRGB(46, 55, 62))
-local cBtnC = makeStyledBtn(castleCard, "", UDim2.fromOffset(10, 302), UDim2.fromOffset(276, 34), ORANGE, Color3.fromRGB(255, 255, 255), Color3.fromRGB(122, 52, 8))
+function Cartao.recs(items)
+	titleWrap.Visible = #items > 0
+	for i, ui in ipairs(recs) do
+		local item = items[i]
+		ui.holder.Visible = item ~= nil
+		if item then
+			local tone = TONES[item.tone] or TONES.tip
+			ui.box.BackgroundColor3 = tone.bg
+			ui.line.Color = tone.line
+			ui.icon.Text = tone.icon
+			ui.icon.BackgroundColor3 = tone.line
+			ui.title.Text = item.title
+			ui.title.TextColor3 = tone.text
+			ui.detail.Text = item.detail
+			ui.detail.TextColor3 = tone.text
+			ui.target = item.target
+			ui.action.Visible = item.action ~= nil
+			ui.action.Text = item.action or ""
+		end
+	end
+end
+end
 
 -- Modal secundário estruturado (Perfil do Governador / Espionar / Bônus / Visuais)
 castleModal = Instance.new("Frame")
@@ -1302,139 +1487,174 @@ local function leaveWorldForVisit(place)
 	end)
 end
 
-local function buildRecsText(place, isOwn)
+-- Recomendações com os mesmos textos e a mesma ordem da web (worldCastleIntel.ts)
+local function fill(text, values)
+	return (text:gsub("{(%w+)}", function(key) return tostring(values[key] or "") end))
+end
+
+local function shortDuration(seconds)
+	local s = math.max(0, math.floor(seconds + 0.5))
+	if s >= 3600 then
+		return string.format("%dh%02d", math.floor(s / 3600), math.floor((s % 3600) / 60))
+	end
+	return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
+local function tripOf(place)
+	local rules, travel = DATA.ataque, DATA.coleta
+	local way = math.floor(travel.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / travel.velocidade + 0.5)
+	return way, way * 2 + rules.base + place.level * rules.porNivelSegundos
+end
+
+local function armyBusy()
+	for _, march in ipairs(coleta.marches) do
+		if march.kind == "bot" then return true end
+	end
+	return false
+end
+
+local function botRecs(place)
+	local T = CASTLE_INTEL.text
+	local recs = {}
+	local function add(tone, title, detail, action, target)
+		table.insert(recs, { tone = tone, title = title, detail = detail, action = action, target = target })
+	end
+	local rel = liveRelationOf(place)
+	local needed = DATA.ataque.forca[place.level]
 	local myPower = player:GetAttribute("ForcaTropas") or 0
-	local lines = { "  RECOMENDAÇÕES:" }
-	if isOwn then
-		local idleTeams = math.max(0, teamLimit() - #coleta.marches)
-		if idleTeams > 0 then
-			table.insert(lines, string.format("  • %d equipe(s) parada(s): envie para coleta.", idleTeams))
+	local time = Workspace:GetServerTimeNow()
+	local rest = (coleta.rest[place.id] or 0) - time
+	local gap = needed - myPower
+	local ratio = needed > 0 and myPower / needed or 1
+	local teams = teamLimit()
+	local loot = { ouro = DATA.ataque.ouro * place.level, comida = DATA.ataque.comida * place.level }
+
+	if rel == "friend" then
+		add("ok", T.friendTitle, T.friendDetail)
+	elseif rel == "ally" then
+		add("info", T.allyTitle, T.allyDetail)
+	elseif rel == "enemy" then
+		local left = math.max(0, (coleta.rivals[place.id] or 0) - time)
+		add("warn", T.enemyTitle, fill(T.enemyDetail, { tempo = shortDuration(left) }))
+	else
+		add("tip", T.neutralTitle, T.neutralDetail, T.scoutAction, "scout")
+	end
+
+	if marchAt(place.id) then
+		add("info", T.activeTitle, fill(T.activeDetail, loot))
+	elseif rest > 0 then
+		add("info", T.restingTitle, fill(T.restingDetail, { tempo = shortDuration(rest) }))
+	elseif rel == "friend" or rel == "ally" then
+		add("tip", fill(T.peaceTitle, { pct = math.floor(ratio * 100 + 0.5) }),
+			gap > 0 and fill(T.peaceAbove, { falta = formatPtInt(gap) }) or T.peaceBelow)
+	elseif gap > 0 then
+		add("warn", fill(T.trainTitle, { falta = formatPtInt(gap) }), fill(T.trainDetail, {
+			arqueiros = math.ceil(gap / CASTLE_INTEL.troops[1].power),
+			cavaleiros = math.ceil(gap / CASTLE_INTEL.troops[3].power),
+		}), T.trainAction, "troops")
+	elseif armyBusy() then
+		add("info", T.busyTitle, T.busyDetail)
+	elseif #coleta.marches >= teams then
+		add("warn", fill(T.teamsTitle, { equipes = teams }),
+			cityLevel < 5 and T.teamsSecond or cityLevel < 15 and T.teamsThird or T.teamsWait,
+			cityLevel < 15 and T.keepAction or nil, cityLevel < 15 and "city" or nil)
+	else
+		local advantage = math.floor((ratio - 1) * 100 + 0.5)
+		loot.pct = advantage
+		add("ok", advantage >= 25 and T.easyTitle or T.readyTitle,
+			fill(advantage > 0 and T.readyAdvantage or T.readyExact, loot))
+	end
+
+	local way, total = tripOf(place)
+	if way >= 45 then
+		add("tip", fill(T.longTitle, { tempo = shortDuration(total) }), T.longDetail, T.scoutAction, "scout")
+	else
+		add("tip", fill(T.shortTitle, { tempo = shortDuration(total) }), fill(T.shortDetail, { regiao = regionAt(place.x, place.z) }))
+	end
+
+	if place.level >= cityLevel + 4 and gap > 0 then
+		add("tip", fill(T.gapTitle, { niveis = place.level - cityLevel }), T.gapDetail, T.villageAction, "city")
+	end
+	return recs
+end
+
+local function ownRecs()
+	local T = CASTLE_INTEL.text
+	local recs = {}
+	local function add(tone, title, detail, action, target)
+		table.insert(recs, { tone = tone, title = title, detail = detail, action = action, target = target })
+	end
+	local myPower = player:GetAttribute("ForcaTropas") or 0
+
+	-- Primeiros passos pendentes
+	local done, building, ready = 0, false, false
+	for _, id in ipairs(CASTLE_INTEL.required) do
+		local plot = syncPlots[id]
+		if typeof(plot) == "table" and (plot.level or 0) >= 1 then
+			done += 1
+		elseif typeof(plot) == "table" and plot.construction then
+			building = true
+		else
+			ready = true
 		end
-		local builders = activeBuilderCount()
-		if builders < syncMaxBuilders then
-			local nextGoal = cityLevel < 5 and "Nv 5 (2ª equipe)" or cityLevel < 10 and "Nv 10 (Terreno/Aliança)" or cityLevel < 15 and "Nv 15 (3ª equipe)" or "Nv 20 (Dourado)"
-			table.insert(lines, string.format("  • Construtor livre (%d/%d): evolua p/ %s.", builders, syncMaxBuilders, nextGoal))
-		end
-		for _, other in ipairs(DATA.places) do
-			if other.kind == "bot" then
-				local rel = liveRelationOf(other)
-				if rel == "enemy" or rel == "neutral" then
-					local info = CASTLE_INTEL.bots[other.id]
-					local label = info and info.governor or other.name
-					local needed = DATA.ataque.forca[other.level]
-					if myPower >= needed then
-						table.insert(lines, "  • Pronto p/ atacar " .. label .. " (Nv " .. other.level .. ").")
-					else
-						local gap = needed - myPower
-						table.insert(lines, string.format("  • Faltam %s p/ %s (+%d Arq no Quartel).", formatPtInt(gap), label, math.ceil(gap / CASTLE_INTEL.troops[1].power)))
-					end
-					break
+	end
+	if next(syncPlots) and done < #CASTLE_INTEL.required and ready and not building then
+		add("warn", fill(T.onboardingTitle, { feitos = done, total = #CASTLE_INTEL.required }), T.onboardingDetail, T.villageAction, "city")
+	end
+
+	local idle = teamLimit() - #coleta.marches
+	if idle > 0 then
+		add("ok", fill(idle > 1 and T.idleManyTitle or T.idleOneTitle, { n = idle }),
+			fill(T.idleDetail, { min = math.floor(DATA.coleta.descanso / 60 + 0.5) }))
+	end
+
+	-- Próximo alvo: só inimigo ou neutro, nunca amigo nem aliado
+	local time = Workspace:GetServerTimeNow()
+	local winnable, weak = nil, nil
+	for _, other in ipairs(DATA.places) do
+		if other.kind == "bot" and (coleta.rest[other.id] or 0) <= time then
+			local rel = liveRelationOf(other)
+			if rel == "enemy" or rel == "neutral" then
+				if myPower >= DATA.ataque.forca[other.level] then
+					if not winnable or other.level < winnable.level then winnable = other end
+				elseif not weak or other.level < weak.level then
+					weak = other
 				end
 			end
 		end
-	else
-		local rel = liveRelationOf(place)
-		local needed = DATA.ataque.forca[place.level]
-		local time = Workspace:GetServerTimeNow()
-		local rest = (coleta.rest[place.id] or 0) - time
-		local gap = needed - myPower
-		if rel == "friend" then
-			table.insert(lines, "  • Amigo do Roblox: mantenha a paz.")
-		elseif rel == "ally" then
-			table.insert(lines, "  • Aliado da aliança: evite atacar este reino.")
-		elseif rel == "enemy" then
-			table.insert(lines, "  • Inimigo / rival: reforce defesas ou ataque.")
-		else
-			table.insert(lines, "  • Neutro: espione antes de atacar.")
-		end
-		if rest > 0 then
-			table.insert(lines, "  • Em recuperação: volta em " .. clockText(rest) .. ".")
-		elseif rel == "friend" or rel == "ally" then
-			local pct = math.floor((myPower / math.max(1, needed)) * 100 + 0.5)
-			table.insert(lines, string.format("  • Comparação de força: %d%%.", pct))
-		elseif gap > 0 then
-			local arq = math.ceil(gap / CASTLE_INTEL.troops[1].power)
-			local cav = math.ceil(gap / CASTLE_INTEL.troops[3].power)
-			table.insert(lines, string.format("  • Faltam %s: +%d Arq ou +%d Cav.", formatPtInt(gap), arq, cav))
-		else
-			local adv = math.floor(((myPower / math.max(1, needed)) - 1) * 100 + 0.5)
-			table.insert(lines, string.format("  • Vitória viável! Vantagem de +%d%%.", math.max(0, adv)))
-		end
-		local rules, travel = DATA.ataque, DATA.coleta
-		local way = math.floor(travel.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / travel.velocidade + 0.5)
-		local total = way * 2 + rules.base + place.level * rules.porNivelSegundos
-		table.insert(lines, "  • Viagem total: " .. clockText(total) .. " · Saque garantido.")
 	end
-	return table.concat(lines, "\\n")
-end
-
-local function makeGearCard(parent, pos, slot)
-	local gc = GEAR_COLORS[slot.tier] or GEAR_COLORS[1]
-	local gemC = GEM_COLORS[slot.accent] or GEM_COLORS.azul
-	local wrap = Instance.new("Frame")
-	wrap.Position = pos
-	wrap.Size = UDim2.fromOffset(78, 68)
-	wrap.BackgroundTransparency = 1
-	wrap.Parent = parent
-
-	local cardF = Instance.new("Frame")
-	cardF.Size = UDim2.fromOffset(78, 54)
-	cardF.BackgroundColor3 = gc.bg
-	cardF.BorderSizePixel = 0
-	cardF.Parent = wrap
-	corner(cardF, 8)
-	local st = Instance.new("UIStroke")
-	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	st.Color = gc.brd
-	st.Thickness = 2
-	st.Parent = cardF
-
-	local tLbl = Instance.new("TextLabel")
-	tLbl.BackgroundTransparency = 1
-	tLbl.Position = UDim2.fromOffset(5, 3)
-	tLbl.Size = UDim2.fromOffset(26, 12)
-	tLbl.TextXAlignment = Enum.TextXAlignment.Left
-	tLbl.TextColor3 = gc.txt
-	tLbl.Font = Enum.Font.GothamBlack
-	tLbl.TextSize = 9
-	tLbl.Text = "T" .. tostring(slot.tier)
-	tLbl.Parent = cardF
-
-	local starLbl = Instance.new("TextLabel")
-	starLbl.BackgroundTransparency = 1
-	starLbl.Position = UDim2.new(1, -34, 0, 2)
-	starLbl.Size = UDim2.fromOffset(30, 12)
-	starLbl.TextXAlignment = Enum.TextXAlignment.Right
-	starLbl.TextColor3 = Color3.fromRGB(168, 108, 0)
-	starLbl.Font = Enum.Font.GothamBlack
-	starLbl.TextSize = 9
-	starLbl.Text = string.rep("★", math.min(3, slot.stars or 1))
-	starLbl.Parent = cardF
-
-	local nLbl = Instance.new("TextLabel")
-	nLbl.BackgroundTransparency = 1
-	nLbl.Position = UDim2.fromOffset(2, 22)
-	nLbl.Size = UDim2.new(1, -4, 0, 24)
-	nLbl.TextColor3 = gc.txt
-	nLbl.Font = Enum.Font.GothamBlack
-	nLbl.TextSize = 11
-	nLbl.Text = slot.label
-	nLbl.Parent = cardF
-
-	for i = 1, 3 do
-		local g = Instance.new("Frame")
-		g.Size = UDim2.fromOffset(10, 8)
-		g.Position = UDim2.fromOffset(20 + (i - 1) * 14, 58)
-		g.BackgroundColor3 = i <= (slot.gems or 0) and gemC or Color3.fromRGB(203, 216, 220)
-		g.BorderSizePixel = 0
-		g.Parent = wrap
-		corner(g, 3)
-		local gst = Instance.new("UIStroke")
-		gst.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		gst.Color = Color3.fromRGB(61, 52, 40)
-		gst.Thickness = 1
-		gst.Parent = g
+	local function governor(p)
+		local info = CASTLE_INTEL.bots[p.id]
+		return info and info.governor or p.name
 	end
+	if winnable then
+		local loot = { ouro = DATA.ataque.ouro * winnable.level, comida = DATA.ataque.comida * winnable.level }
+		add("ok", fill(T.targetTitle, { nome = governor(winnable) }),
+			fill(liveRelationOf(winnable) == "enemy" and T.targetEnemy or T.targetNeutral, loot))
+	elseif weak then
+		local gap = DATA.ataque.forca[weak.level] - myPower
+		add("warn", fill(T.weakTitle, { falta = formatPtInt(gap), nome = governor(weak) }), fill(T.weakDetail, {
+			arqueiros = math.ceil(gap / CASTLE_INTEL.troops[1].power),
+			cavaleiros = math.ceil(gap / CASTLE_INTEL.troops[3].power),
+		}), T.trainAction, "troops")
+	end
+
+	local builders = activeBuilderCount()
+	local unlock = CASTLE_INTEL.unlock
+	if builders < syncMaxBuilders then
+		local nextGoal = cityLevel < unlock.global and fill(T.builderGlobal, { nivel = unlock.global })
+			or cityLevel < unlock.terrain and fill(T.builderTerrain, { nivel = unlock.terrain })
+			or cityLevel < 15 and T.builderThird
+			or cityLevel < 20 and T.builderGold
+			or T.builderMax
+		add("tip", fill(T.builderTitle, { ativos = builders, max = syncMaxBuilders }), nextGoal, T.cityAction, "city")
+	end
+
+	local tag = player:GetAttribute("AliancaTag")
+	if cityLevel >= unlock.alliance and (typeof(tag) ~= "string" or tag == "") then
+		add("info", T.allianceTitle, T.allianceDetail)
+	end
+	return recs
 end
 
 local openBonuses, openScoutFor
@@ -1866,48 +2086,54 @@ refreshCastleCard = function()
 	local cy = math.round((place.z + DATA.half) / DATA.tile)
 	cCoords.Text = string.format("X:%d Y:%d\\n%s", cx, cy, regionAt(place.x, place.z))
 	cFavBtn.Text = castleFavorites[place.id] and "★" or "☆"
-	cRecs.Text = buildRecsText(place, isOwn)
-	buildPortrait(cAvatarBtn, isOwn, relKey, 56, true)
+	-- O retrato só é redesenhado quando muda
+	local portrait = place.id .. relKey
+	if cAvatarBtn:GetAttribute("Retrato") ~= portrait then
+		cAvatarBtn:SetAttribute("Retrato", portrait)
+		buildPortrait(cAvatarBtn, isOwn, relKey, 60, true)
+	end
+
+	local items = isOwn and ownRecs() or botRecs(place)
+	while #items > 3 do table.remove(items) end
+	Cartao.recs(items)
 
 	if isOwn then
-		cRelBtn.Visible = false
+		Cartao.relation(nil)
 		local stats = player:FindFirstChild("leaderstats")
 		local powerVal = stats and stats:FindFirstChild("Poder") and stats.Poder.Value or 0
-		cLikeBtn.Text = "Ativo"
-		cLikeBtn.BackgroundColor3 = Color3.fromRGB(246, 190, 60)
-		cLikeBtn.TextColor3 = Color3.fromRGB(92, 54, 5)
+		cLikeBtn.Text = "<font size='22' color='#D9A42E'>☺</font>\\nAtivo"
 		cName.Text = "Seu reino"
 		cSub.Text = string.format("Castelo Nv %d · %s", cityLevel, themeNameFor(cityLevel))
-		cStats.Text = string.format("  Poder: %s\\n  Exército: %s\\n  Equipes: %d/%d",
-			formatPtInt(powerVal), formatPtInt(player:GetAttribute("ForcaTropas") or 0), #coleta.marches, teamLimit())
+		local tag = player:GetAttribute("AliancaTag")
+		local alliance = (typeof(tag) == "string" and tag ~= "")
+			and ("[" .. tag .. "] " .. tostring(player:GetAttribute("AliancaNome") or "")) or "Nenhuma"
+		Cartao.row(1, formatPtInt(powerVal))
+		Cartao.row(2, alliance)
+		Cartao.row(3, nil)
+		Cartao.row(4, nil)
 		cBtnA.Text = "Bônus da Cidade"
 		cBtnA.BackgroundColor3 = Color3.fromRGB(164, 147, 96)
 		cBtnB.Text = "Retornar à Cidade"
 		cBtnB.BackgroundColor3 = TEAL
-		cBtnC.Text = "Visuais do Castelo"
+		cBtnC.Text = "Visuais"
 		cBtnC.BackgroundColor3 = SLATE
 		cBtnC.TextColor3 = Color3.fromRGB(255, 255, 255)
 		cBtnC.Active = true
 	else
 		local info = CASTLE_INTEL.bots[place.id]
-		local st = relStyleOf(relKey)
-		cRelBtn.Visible = true
-		cRelBtn.Text = st.label .. "  v"
-		cRelBtn.BackgroundColor3 = rgbOf(st.tagBg)
-		cRelBtn.TextColor3 = rgbOf(st.text)
+		Cartao.relation(relStyleOf(relKey))
 		local likes = (info and info.likes or 20) + (castleLikes[place.id] and 1 or 0)
-		cLikeBtn.Text = "♥ " .. tostring(likes)
-		cLikeBtn.BackgroundColor3 = Color3.fromRGB(160, 65, 54)
-		cLikeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		cLikeBtn.Text = "<font size='22' color='" .. (castleLikes[place.id] and "#A04136" or "#C9563C") .. "'>♥</font>\\n" .. tostring(likes)
 		cName.Text = info and info.governor or place.name
-		cSub.Text = string.format("%s · Nv %d · %s", place.name, place.level, themeNameFor(place.level))
+		cSub.Text = string.format("%s · Castelo Nv %d · %s", place.name, place.level, themeNameFor(place.level))
 		local rules = DATA.ataque
 		local myPower = player:GetAttribute("ForcaTropas") or 0
 		local needed = rules.forca[place.level]
-		cStats.Text = string.format("  Poder: %s · %s\\n  Saque: +%d Ouro · +%d Comida\\n  Sua força: %s / %s",
-			formatPtInt(needed), info and info.alliance or "Sem aliança",
-			rules.ouro * place.level, rules.comida * place.level,
-			formatPtInt(myPower), formatPtInt(needed))
+		Cartao.row(1, formatPtInt(info and info.power or needed))
+		Cartao.row(2, info and info.alliance or "Sem aliança")
+		Cartao.row(3, string.format("+%s Ouro · +%s Comida", formatPtInt(rules.ouro * place.level), formatPtInt(rules.comida * place.level)), Color3.fromRGB(126, 84, 16))
+		Cartao.row(4, formatPtInt(myPower) .. " / " .. formatPtInt(needed),
+			myPower < needed and Color3.fromRGB(168, 50, 42) or Color3.fromRGB(57, 110, 25))
 		cBtnA.Text = "Visitar a Ilha"
 		cBtnA.BackgroundColor3 = TEAL
 		cBtnB.Text = "Espionar"
@@ -1915,14 +2141,11 @@ refreshCastleCard = function()
 		local time = Workspace:GetServerTimeNow()
 		local march = marchAt(place.id)
 		local rest = (coleta.rest[place.id] or 0) - time
-		local armyOut = false
-		for _, other in ipairs(coleta.marches) do
-			if other.kind == "bot" then armyOut = true end
-		end
 		local blocked = nil
-		if march then blocked = phaseText(march, time) .. ": " .. clockText(march.returnAt - time)
+		if relKey == "ally" then blocked = "Aliado: sem ataque"
+		elseif march then blocked = phaseText(march, time) .. ": " .. clockText(march.returnAt - time)
 		elseif rest > 0 then blocked = "Se recompondo: " .. clockText(rest)
-		elseif armyOut then blocked = "Exército em outro ataque"
+		elseif armyBusy() then blocked = "Exército em outro ataque"
 		elseif #coleta.marches >= teamLimit() then blocked = "Todas as equipes fora"
 		elseif myPower < needed then blocked = "Treine mais tropas"
 		end
@@ -1930,6 +2153,18 @@ refreshCastleCard = function()
 		cBtnC.Active = blocked == nil
 		cBtnC.BackgroundColor3 = blocked and Color3.fromRGB(216, 210, 194) or ORANGE
 		cBtnC.TextColor3 = blocked and Color3.fromRGB(107, 99, 84) or Color3.fromRGB(255, 255, 255)
+	end
+end
+
+-- Botões dentro das recomendações
+Cartao.onAction = function(target)
+	local place = selectedPlace
+	if not place then return end
+	if target == "scout" then
+		openScoutFor(place)
+	else
+		-- Quartel e obras ficam na vila
+		closeWorld()
 	end
 end
 
@@ -1950,19 +2185,6 @@ cLikeBtn.MouseButton1Click:Connect(function()
 	if not selectedPlace or selectedPlace.kind == "cidade" then return end
 	castleLikes[selectedPlace.id] = not castleLikes[selectedPlace.id]
 	refreshCastleCard()
-end)
-cRelBtn.MouseButton1Click:Connect(function()
-	if not selectedPlace or selectedPlace.kind ~= "bot" then return end
-	local order = { "neutral", "ally", "friend", "enemy" }
-	local cur = baseRelationOf(selectedPlace)
-	local nextRel = "neutral"
-	for i, k in ipairs(order) do
-		if k == cur then nextRel = order[(i % #order) + 1] break end
-	end
-	castleRelations[selectedPlace.id] = nextRel
-	paintBotLabels()
-	refreshCastleCard()
-	showWorldNotice("Relação alterada: " .. relStyleOf(nextRel).label)
 end)
 cAvatarBtn.MouseButton1Click:Connect(function()
 	if selectedPlace then openProfileFor(selectedPlace) end

@@ -1562,6 +1562,7 @@ local function sendAllianceState(player)
 		end
 	end
 	player:SetAttribute("AliancaTag", snapshot and snapshot.tag or "")
+	player:SetAttribute("AliancaNome", snapshot and snapshot.name or "")
 	player:SetAttribute("AliancaBonus", snapshot and snapshot.level * 5 or 0)
 	AllianceStateRE:FireClient(player, snapshot, buildAllianceDirectory())
 end

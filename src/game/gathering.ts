@@ -38,7 +38,28 @@ export const BOT_RULES = {
   battlePerLevelSeconds: 4,
   /** Tempo para a base se recompor depois de vencida. */
   restSeconds: 600,
+  /** Quem você ataca continua inimigo por este tempo depois da última batalha. */
+  rivalSeconds: 24 * 60 * 60,
 } as const;
+
+/** Aliança de cada base Bot (`bot-1` é a primeira). */
+export const BOT_ALLIANCES: Array<[string, string]> = [
+  ['GVN', 'Bando do Gavião'],
+  ['ZBR', 'Tropa do Zeca'],
+  ['CPR', 'Guardas da Capoeira'],
+  ['PLC', 'Clã Pedra Lascada'],
+  ['TBR', 'Ordem do Tibúrcio'],
+  ['CRC', 'Asas do Carcará'],
+  ['JRD', 'Casa de Jurandir'],
+  ['SNR', 'Legião Serra Negra'],
+  ['SVR', 'Frota de Severino'],
+  ['RVM', 'Trono Vermelho'],
+];
+
+export function botAllianceTag(placeId: string): string | null {
+  const m = /^bot-(\d+)$/.exec(placeId);
+  return m ? (BOT_ALLIANCES[Number(m[1]) - 1]?.[0] ?? null) : null;
+}
 
 export function botPower(level: number): number {
   const n = level - 1;
@@ -185,6 +206,10 @@ export function startAttack(
   const fail = (message: string) => ({ ok: false, state, message });
   if (spot.kind !== 'bot') return fail('Só dá para atacar uma base Bot.');
   const marches = state.marches ?? [];
+  const allyTag = state.alliance?.tag;
+  if (allyTag && botAllianceTag(spot.id) === allyTag) {
+    return fail('Este reino é da sua aliança. Não dá para atacar um aliado.');
+  }
   if (marches.some((m) => m.kind === 'bot')) return fail('Seu exército já está em um ataque.');
   const teams = maxGatherTeams(state.plots.centro?.level ?? 1);
   if (marches.length >= teams) return fail('Todas as equipes estão fora. Espere uma voltar.');
@@ -210,7 +235,11 @@ export function startAttack(
   };
   return {
     ok: true,
-    state: { ...state, marches: [...marches, march] },
+    state: {
+      ...state,
+      marches: [...marches, march],
+      rivals: { ...state.rivals, [spot.id]: leaveAt + BOT_RULES.rivalSeconds * 1000 },
+    },
     message: 'Exército a caminho.',
   };
 }
@@ -267,8 +296,9 @@ export function finishGathering(
 /** Limpa o que vier do arquivo salvo: só passa marcha completa e com números válidos. */
 export function sanitizeGathering(
   rawMarches: unknown,
-  rawResting: unknown
-): { marches: GatherMarch[]; restingNodes: Record<string, number> } {
+  rawResting: unknown,
+  rawRivals?: unknown
+): { marches: GatherMarch[]; restingNodes: Record<string, number>; rivals: Record<string, number> } {
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const marches: GatherMarch[] = [];
   for (const raw of Array.isArray(rawMarches) ? rawMarches.slice(0, 3) : []) {
@@ -298,5 +328,11 @@ export function sanitizeGathering(
       if (num(until)) restingNodes[id] = until;
     }
   }
-  return { marches, restingNodes };
+  const rivals: Record<string, number> = {};
+  if (rawRivals && typeof rawRivals === 'object') {
+    for (const [id, until] of Object.entries(rawRivals as Record<string, unknown>)) {
+      if (num(until)) rivals[id] = until;
+    }
+  }
+  return { marches, restingNodes, rivals };
 }

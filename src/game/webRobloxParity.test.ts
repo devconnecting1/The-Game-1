@@ -774,7 +774,7 @@ test('paridade: perfis de castelo, equipamentos, torres e temas do Mapa do Mundo
     compare.same(`${place.id}: poder`, profile.power, luaBot.power);
     compare.same(`${place.id}: abates`, profile.kills, luaBot.kills);
     compare.same(`${place.id}: curtidas`, profile.baseLikes, luaBot.likes);
-    compare.same(`${place.id}: relação`, profile.relation, luaBot.relation);
+    assert.equal(luaBot.relation, undefined, 'a relação não pode ser fixa por base');
     compare.same(`${place.id}: tropas`, scout.estimatedTroops, luaBot.troops);
     compare.same(`${place.id}: torres`, scout.towerSummary.map((t) => ({ name: t.name, count: t.count, level: t.level })), luaBot.towers);
   }

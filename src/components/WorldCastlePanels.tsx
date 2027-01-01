@@ -32,7 +32,6 @@ import {
   type CastleEquipmentSlot,
   type CastleProfile,
   type CastleRecommendation,
-  type CastleRelation,
   type CastleScoutReport,
   type CityBonusSummary,
 } from '../game/worldCastleIntel';
@@ -162,7 +161,6 @@ export interface WorldCastleCardProps {
   onOpenVisuals: () => void;
   onReturnToCity: () => void;
   onOpenTroops: () => void;
-  onChangeRelation?: (relation: CastleRelation) => void;
 }
 
 /**
@@ -193,7 +191,6 @@ export const WorldCastleCard: React.FC<WorldCastleCardProps> = ({
   onOpenVisuals,
   onReturnToCity,
   onOpenTroops,
-  onChangeRelation,
 }) => {
   const isOwn = profile.isOwn;
   const relStyle = CASTLE_RELATION_STYLES[profile.relation];
@@ -205,7 +202,9 @@ export const WorldCastleCard: React.FC<WorldCastleCardProps> = ({
   const restMs = Math.max(0, restingUntilMs - nowMs);
   const weak = plan ? armyPower < plan.power : false;
   const attackBlocked = !isOwn
-    ? march
+    ? profile.relation === 'ally'
+      ? 'Aliado: sem ataque'
+      : march
       ? `${phaseText(march, nowMs)}: ${formatShortDuration((march.returnAt - nowMs) / 1000)}`
       : restMs > 0
         ? `Se recompondo: ${formatShortDuration(restMs / 1000)}`
@@ -343,33 +342,6 @@ export const WorldCastleCard: React.FC<WorldCastleCardProps> = ({
               >
                 {relStyle.label}
               </span>
-              {onChangeRelation && (
-                <div className="flex items-center justify-center gap-1 flex-wrap" aria-label="Alterar relação diplomática">
-                  {(['enemy', 'neutral', 'ally', 'friend'] as CastleRelation[]).map((relKey) => {
-                    const st = CASTLE_RELATION_STYLES[relKey];
-                    const active = profile.relation === relKey;
-                    return (
-                      <button
-                        key={relKey}
-                        type="button"
-                        data-testid={`castle-rel-${relKey}`}
-                        aria-pressed={active}
-                        onClick={() => onChangeRelation(relKey)}
-                        className={`px-1.5 py-0.5 rounded-[5px] text-[9px] font-black border cursor-pointer transition-opacity ${
-                          active ? 'opacity-100 ring-1 ring-[#2a2117]' : 'opacity-65 hover:opacity-100'
-                        }`}
-                        style={{
-                          backgroundColor: rgb255(st.tagBg),
-                          color: rgb255(st.text),
-                          borderColor: rgb255(st.border),
-                        }}
-                      >
-                        {st.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -773,6 +745,8 @@ export const GovernorProfileModal: React.FC<GovernorProfileModalProps> = ({
 
 export interface ScoutReportModalProps {
   report: CastleScoutReport;
+  /** Reino da sua aliança: o botão de ataque fica travado. */
+  allied?: boolean;
   onClose: () => void;
   onAttack: () => void;
   onTrainTroops: () => void;
@@ -780,6 +754,7 @@ export interface ScoutReportModalProps {
 
 export const ScoutReportModal: React.FC<ScoutReportModalProps> = ({
   report,
+  allied = false,
   onClose,
   onAttack,
   onTrainTroops,
@@ -949,14 +924,16 @@ export const ScoutReportModal: React.FC<ScoutReportModalProps> = ({
             )}
             <button
               type="button"
-              disabled={!report.canWin || report.restingRemainingMs > 0}
+              disabled={allied || !report.canWin || report.restingRemainingMs > 0}
               onClick={() => {
                 onClose();
                 onAttack();
               }}
               className="flex-1 min-h-[38px] rounded-[8px] bg-[#a04136] hover:bg-[#89342a] disabled:bg-[#d8d2c2] disabled:text-[#6b6354] border-[2px] border-[#5c221b] disabled:border-[#8c8473] text-white text-[12px] font-black cursor-pointer disabled:cursor-default transition-colors"
             >
-              {report.restingRemainingMs > 0
+              {allied
+                ? 'Aliado: sem ataque'
+                : report.restingRemainingMs > 0
                 ? `Em descanso (${formatShortDuration(report.restingRemainingMs / 1000)})`
                 : report.canWin
                   ? 'Atacar agora'

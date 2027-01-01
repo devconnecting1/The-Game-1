@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildKingshotClientLuau, buildKingshotServerLuau } from './kingshotLuau';
-import { CITY_BONUS_LABELS } from './worldCastleIntel';
+import { buildGatherServerLuau } from './gatherLuau';
+import { CASTLE_REC_TEXT, CITY_BONUS_LABELS } from './worldCastleIntel';
 import { buildWorldClientLuau } from './worldLuau';
 
 /**
@@ -56,4 +57,20 @@ test('nenhum contorno risca as letras', () => {
 
 test('o "Ouro/h" da volta ao jogo usa a mesma produção da web', () => {
   assert.ok(server.includes('local _, goldPerMin = computeResourceRatesPerMinute(pState)'));
+});
+
+test('o cartão de cada reino tem as linhas e os textos da web', () => {
+  for (const row of ['Poder', 'Aliança', 'Saque', 'Sua força', 'RECOMENDAÇÕES']) {
+    assert.ok(world.includes(`"${row}"`), `falta no cartão do Roblox: ${row}`);
+  }
+  for (const key of Object.keys(CASTLE_REC_TEXT)) {
+    assert.ok(world.includes(`T.${key}`), `o Roblox não usa o texto ${key}`);
+  }
+});
+
+test('no Roblox a relação também sai sozinha', () => {
+  assert.ok(!world.includes('Relação alterada'), 'ainda dá para escolher a relação à mão');
+  const gather = buildGatherServerLuau();
+  assert.ok(gather.includes('state.rivals[placeId] = leaveAt + ATTACK.rival'));
+  assert.ok(gather.includes('place.alianca == tag'), 'o servidor deixa atacar um aliado');
 });
