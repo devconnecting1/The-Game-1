@@ -2597,6 +2597,33 @@ export function addKingFigure(b: PartBuilder, x: number, z: number): void {
   b.boxOn('KingCrown', x, baseY + 3.88, z, 1.38, 0.65, 1.28, KPAL.goldBright);
 }
 
+/**
+ * Gira a construção inteira por fora dos giros de cada peça (ordem Rz·Ry·Rx, a da web e do
+ * .rbxlx). Sem inclinação para o lado é só somar no Y; com ela (pás do moinho, estrela) os
+ * ângulos precisam ser recalculados.
+ */
+function turnRotation(
+  [rx, ry, rz]: [number, number, number],
+  yaw: number
+): [number, number, number] {
+  if (Math.abs(rz) < 1e-6) return [rx, ry + yaw, 0];
+  const [ca, sa] = [Math.cos(rx), Math.sin(rx)];
+  const [cb, sb] = [Math.cos(ry), Math.sin(ry)];
+  const [cc, sc] = [Math.cos(rz), Math.sin(rz)];
+  // Rz · Ry · Rx, linha a linha
+  const m = [
+    [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa],
+    [sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa],
+    [-sb, cb * sa, cb * ca],
+  ];
+  const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+  const row0 = m[0].map((v, i) => cy * v + sy * m[2][i]);
+  const row2 = m[0].map((v, i) => -sy * v + cy * m[2][i]);
+  const b = Math.asin(Math.max(-1, Math.min(1, -row2[0])));
+  if (Math.abs(row2[0]) > 0.99999) return [Math.atan2(-m[1][2], m[1][1]), b, 0];
+  return [Math.atan2(row2[1], row2[2]), b, Math.atan2(m[1][0], row0[0])];
+}
+
 /** Helper to rotate emitted plot parts cleanly around (cx, cz) by yaw around +Y. */
 function pushRotatedPlotParts(
   target: PartBuilder,
@@ -2625,7 +2652,7 @@ function pushRotatedPlotParts(
       ...p,
       plotId,
       position: [cx + dx * c + dz * s, p.position[1], cz - dx * s + dz * c],
-      rotation: [rx, ry + yaw, rz],
+      rotation: turnRotation([rx, ry, rz], yaw),
     });
   }
 }
@@ -2644,7 +2671,8 @@ function addLeaderboardMonument(b: PartBuilder, x: number, z: number, level: num
 
   // Raised circular-feeling central dais
   b.boxOn('LeaderDais', x, baseY + 0.36, z - 0.6, 12.6, 0.66, 9.8, KPAL.stoneMid);
-  b.boxOn('LeaderDaisTop', x, baseY + 1.02, z - 0.6, 11.0, 0.32, 8.2, KPAL.stoneLight);
+  // Largo o bastante para os postes de fora das duas placas não ficarem no ar
+  b.boxOn('LeaderDaisTop', x, baseY + 1.02, z - 0.6, 12.5, 0.32, 8.2, KPAL.stoneLight);
 
   // Central sculpted royal obelisk & pedestal
   const spireH = 6.2 + Math.min(tier, 5) * 0.9;
@@ -2657,7 +2685,8 @@ function addLeaderboardMonument(b: PartBuilder, x: number, z: number, level: num
 
   // Sculpted floating 8-point 3D star hovering cleanly above the obelisk apex
   // (matte satin gold in daylight, zero static neon; dynamically floats & glows at night in Viewport & Luau)
-  const starY = baseY + 3.76 + spireH + 1.8 + 3.2;
+  // Perto da ponta, para a estrela ler como parte do monumento (o sobe e desce é de 0,65)
+  const starY = baseY + 3.76 + spireH + 1.8 + 2.2;
   const starZ = z - 1.2;
   b.box('LeaderStarMain', x, starY, starZ, 1.85, 1.85, 0.62, KPAL.goldBright, 'smoothPlastic', {
     canCollide: false,
@@ -3079,45 +3108,42 @@ export function addPlotStructure(
       return;
     }
     if (level > 0) {
+      // Todo prédio olha para a rua dele (`def.yaw`). O abrigo já nasce girado.
+      const turned = (fn: (t: PartBuilder) => void) =>
+        pushRotatedPlotParts(b, def.x, def.z, def.yaw ?? 0, def.id, fn);
       switch (effectiveKind) {
         case 'keep':
           addTownHall(b, def.x, def.z, level);
           break;
         case 'kitchen':
-          addKitchen(b, def.x, def.z, level);
+          turned((t) => addKitchen(t, def.x, def.z, level));
           break;
         case 'cottage':
           addCottage(b, def.x, def.z, level, def.yaw ?? 0);
           break;
         case 'windmill':
-          pushRotatedPlotParts(b, def.x, def.z, def.yaw ?? 0, def.id, (t) =>
-            addWindmill(t, def.x, def.z, level)
-          );
+          turned((t) => addWindmill(t, def.x, def.z, level));
           break;
         case 'greathall':
-          addGreatHall(b, def.x, def.z, level);
+          turned((t) => addGreatHall(t, def.x, def.z, level));
           break;
         case 'sawmill':
-          pushRotatedPlotParts(b, def.x, def.z, def.yaw ?? 0, def.id, (t) =>
-            addSawmill(t, def.x, def.z, level)
-          );
+          turned((t) => addSawmill(t, def.x, def.z, level));
           break;
         case 'smelter':
-          pushRotatedPlotParts(b, def.x, def.z, def.yaw ?? 0, def.id, (t) =>
-            addSmelter(t, def.x, def.z, level)
-          );
+          turned((t) => addSmelter(t, def.x, def.z, level));
           break;
         case 'barracks':
-          addBarracks(b, def.x, def.z, level);
+          turned((t) => addBarracks(t, def.x, def.z, level));
           break;
         case 'tower':
-          addTowerByType(b, def.x, def.z, towerType ?? 'arrow', level);
+          turned((t) => addTowerByType(t, def.x, def.z, towerType ?? 'arrow', level));
           break;
         case 'leaderboard':
-          addLeaderboardMonument(b, def.x, def.z, level);
+          turned((t) => addLeaderboardMonument(t, def.x, def.z, level));
           break;
         case 'alliance':
-          addAllianceHall(b, def.x, def.z, level);
+          turned((t) => addAllianceHall(t, def.x, def.z, level));
           break;
       }
     }

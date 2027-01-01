@@ -43,6 +43,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
 | `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
 | `worldMapSpec.ts`                       | `KingshotMundoDados`, `…Cenario1…` e `…Chao1…` (Mundo) | `worldLuau.ts` |
+| `PLOT_FOUNDATIONS` (`kingdomTerrainSpec.ts`) | Terrenos girados e caminhos no `Workspace` | `rbxlxBuilder.ts`   |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | `CUTAWAY_PART_PREFIXES` e `OPTIONAL_FURNITURE_PARTS` (`buildingInteriors.ts`) | O que some quando o prédio abre | `kingshotLuau.ts` |
@@ -61,6 +62,11 @@ Visual (pedido do dono):
 - Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
   Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
   Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.
+- Construções não olham todas para o mesmo lado: cada uma vira para a rua que a serve (`yaw` em
+  `PLOT_DEFINITIONS`, copiado para `PLOT_DEFS` no Luau). O terreno gira junto e um caminho em
+  curva sai da porta até a rua (`PLOT_FOUNDATIONS` em `kingdomTerrainSpec.ts`: tamanho, porta e
+  ponto de chegada). Mudou um prédio de lugar ou de giro, ajuste o ponto de chegada;
+  `villagePaths.test.ts` acusa caminho solto, terreno em cima de rua e prédio na montanha.
 - Mapa do Mundo: abre no Castelo 5 (`WORLD_UNLOCK_KEEP_LEVEL`, `kingdomState.ts`). O botão fica
   trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
 - Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
