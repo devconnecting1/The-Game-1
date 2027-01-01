@@ -49,6 +49,8 @@ test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro'
     for (let j = i + 1; j < map.places.length; j++) {
       const a = map.places[i];
       const b = map.places[j];
+      // A vaga 1 é o próprio centro: quem está nela vê o seu Castelo ali, não o lote
+      if (a.kind === 'cidade' && b.id === 'vaga-1') continue;
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 30, `${a.id} encosta em ${b.id}`);
     }
   }

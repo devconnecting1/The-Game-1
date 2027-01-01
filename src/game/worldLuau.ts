@@ -431,8 +431,11 @@ local function makePart(row, parent, offset)
 	return part
 end
 
+-- (em blocos "do" por causa do limite de 200 variáveis locais do Luau)
+local getPrefab
+do
 local prefabModels = {}
-local function getPrefab(key)
+getPrefab = function(key)
 	local model = prefabModels[key]
 	if model then return model end
 	model = Instance.new("Model")
@@ -448,6 +451,7 @@ local function getPrefab(key)
 	model.WorldPivot = CFrame.new()
 	prefabModels[key] = model
 	return model
+end
 end
 
 local function spawnModel(key, x, z, yaw, scale, parent)
@@ -528,6 +532,8 @@ end
 
 -- O Roblox não aceita shader: a névoa da borda são camadas transparentes em anel,
 -- cada vez mais altas e fechadas para fora, e bolas de névoa que quebram a linha reta
+local buildMist, paintMist
+do
 local MIST_REACH = DATA.mistFull + 930
 -- Uma peça do Roblox vai até 2048 studs: faixas maiores são divididas
 local MAX_PART = 2000
@@ -555,7 +561,7 @@ local function mistPart(parent, position, size, transparency, shape)
 	end
 end
 
-local function buildMist(parent)
+buildMist = function(parent)
 	local start, full = DATA.mistStart, DATA.mistFull
 	-- {distância do centro, altura, transparência}
 	local layers = {
@@ -592,7 +598,7 @@ local function buildMist(parent)
 end
 
 local mistTint = nil
-local function paintMist()
+paintMist = function()
 	-- Clara de dia, azul escura de noite, para nunca brilhar no escuro
 	local hour = Lighting.ClockTime
 	local night = hour < 6.2 or hour > 18.2
@@ -602,6 +608,7 @@ local function paintMist()
 	for _, part in ipairs(mistParts) do
 		part.Color = color
 	end
+end
 end
 
 -- A correção de cor do Roblox apaga o azul do gramado e o deixa mais claro que na web.
@@ -741,6 +748,8 @@ local function paintWindows(root, on)
 	end
 end
 
+local redrawPlaces, streamGround, streamChunks
+do
 local function spawnScenery(index, x, z, yaw, scale, props, small)
 	local prefab = DATA.prefabKeys[index]
 	if isTouch and DATA.touchSkip[prefab] then return end
@@ -855,7 +864,7 @@ local function unloadChunk(key)
 end
 
 -- Só os reinos e lugares mudam (jogador que entra ou sai, Castelo que sobe): o resto fica
-local function redrawPlaces(key)
+redrawPlaces = function(key)
 	local pair = loaded[key]
 	if not pair then return end
 	dropPlaces(key, pair[2])
@@ -877,7 +886,7 @@ local function visibleRange(margin)
 		math.floor((target.Z - dist * 0.9 - margin) / size), math.floor((target.Z + dist * 0.55 + margin) / size)
 end
 
-local function streamGround(budget)
+streamGround = function(budget)
 	local x0, x1, z0, z1 = visibleRange(GROUND_MARGIN)
 	local made = 0
 	for cx = x0, x1 do
@@ -906,7 +915,7 @@ local function streamGround(budget)
 	end
 end
 
-local function streamChunks(budget)
+streamChunks = function(budget)
 	local x0, x1, z0, z1 = visibleRange(50)
 	local wanted = {}
 	local centerX, centerZ = target.X / DATA.chunk - 0.5, target.Z / DATA.chunk - 0.5
@@ -933,6 +942,7 @@ local function streamChunks(budget)
 		end
 	end
 	for _, key in ipairs(drop) do unloadChunk(key) end
+end
 end
 
 -- ---------------------------------------------------------------- Interface
@@ -1571,6 +1581,7 @@ cCoords = label(header, UDim2.fromOffset(10, 22), UDim2.fromOffset(96, 36), 11, 
 cCoords.TextXAlignment = Enum.TextXAlignment.Left
 cCoords.TextWrapped = true
 cAvatarBtn = makeStyledBtn(header, "", UDim2.new(0.5, -30, 0, 10), UDim2.fromOffset(60, 60), Color3.fromRGB(241, 236, 222), ESPRESSO, ESPRESSO)
+do
 -- Lupa no canto do retrato: abre o Perfil do Governador
 local lupa = dot(cAvatarBtn, UDim2.fromOffset(20, 20), UDim2.new(1, -21, 1, -21), ESPRESSO, 10)
 lupa.ZIndex = 5
@@ -1580,6 +1591,7 @@ outline(lente, CREAM, 1.5)
 local cabo = dot(lupa, UDim2.fromOffset(6, 2), UDim2.fromOffset(11, 13), CREAM, 1)
 cabo.Rotation = 45
 cabo.ZIndex = 6
+end
 cLikeBtn = Instance.new("TextButton")
 cLikeBtn.AnchorPoint = Vector2.new(1, 0)
 cLikeBtn.Position = UDim2.new(1, -10, 0, 22)
@@ -1603,13 +1615,17 @@ badge.AnchorPoint = Vector2.new(0.5, 0)
 badge.AutomaticSize = Enum.AutomaticSize.X
 badge.BackgroundTransparency = 0
 corner(badge, 6)
+do
 local badgePad = Instance.new("UIPadding")
 badgePad.PaddingLeft = UDim.new(0, 8)
 badgePad.PaddingRight = UDim.new(0, 8)
 badgePad.Parent = badge
+end
 local badgeLine = outline(badge, Color3.new(1, 1, 1))
 
 -- Tabela Poder / Aliança / Saque / Sua força
+local rows = {}
+do
 local tableWrap = section(4, 0)
 tableWrap.AutomaticSize = Enum.AutomaticSize.Y
 local tablePad = Instance.new("UIPadding")
@@ -1628,7 +1644,6 @@ local tblList = Instance.new("UIListLayout")
 tblList.SortOrder = Enum.SortOrder.LayoutOrder
 tblList.Parent = tbl
 
-local rows = {}
 for i, name in ipairs({ "Poder", "Aliança", "Saque", "Sua força" }) do
 	local row = Instance.new("Frame")
 	row.LayoutOrder = i
@@ -1646,6 +1661,7 @@ for i, name in ipairs({ "Poder", "Aliança", "Saque", "Sua força" }) do
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	value.TextTruncate = Enum.TextTruncate.AtEnd
 	rows[i] = { frame = row, value = value }
+end
 end
 
 local titleWrap = section(5, 22)

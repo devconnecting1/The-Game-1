@@ -112,7 +112,7 @@ export type WorldPart = ScenePartSpec & { corner?: boolean; miudeza?: boolean };
 export const WORLD_MIUDEZAS: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo', 'manchaMata', 'manchaMataG'];
 /** O que celular e tablet não montam (a vila já tira o capim miúdo nesses aparelhos). */
 export const WORLD_TOUCH_SKIP: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo'];
-/** Manchas escuras das matas: são chão, não são retiradas por atravessar nada. */
+/** Manchas escuras das matas: são chão. */
 const isGroundPatch = (prefab: PrefabKey) => prefab === 'manchaMata' || prefab === 'manchaMataG';
 
 export interface PropInstance {
@@ -1331,8 +1331,11 @@ function clearOfSolids(props: PropInstance[], landmarks: PropInstance[], places:
     }
     near.push({ x: instance.x, z: instance.z, r: radius });
   }
+  // A mancha de mata é bem mais larga que uma árvore: confere de mais longe
   return props.filter(
-    (prop) => near.isFree(prop.x, prop.z, 16) || !placePrefab(prop).some((part) => fixed.hit(toSolid(part)))
+    (prop) =>
+      near.isFree(prop.x, prop.z, isGroundPatch(prop.prefab) ? 34 : 16) ||
+      !placePrefab(prop).some((part) => fixed.hit(toSolid(part)))
   );
 }
 
@@ -1499,15 +1502,9 @@ export function buildWorldMap(): WorldMap {
       });
     }
   }
-  const clear = new Set(
-    clearOfSolids(
-      candidates.filter((c) => !isGroundPatch(c.prop.prefab)).map((c) => c.prop),
-      landmarks,
-      places
-    )
-  );
+  const clear = new Set(clearOfSolids(candidates.map((c) => c.prop), landmarks, places));
   for (const { block, prop, index } of candidates) {
-    if (isGroundPatch(prop.prefab) || clear.has(prop)) props.push(prop);
+    if (clear.has(prop)) props.push(prop);
     else block.removed.push(index);
   }
   for (const block of blocks) block.removed.sort((a, b) => a - b);
