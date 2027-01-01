@@ -65,8 +65,13 @@ import { buildKingshotPrefabsLuau } from './kingshotPrefabs';
 import { buildKingshotRbxlx, toRobloxGeometry } from './rbxlxBuilder';
 import { buildKingdomSceneSpec } from './sceneSpec';
 import { PartBuilder, type ScenePartSpec } from './sceneTypes';
-import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
-import { getWorldMap, WORLD_PREFABS, type PrefabKey } from './worldMapSpec';
+import {
+  buildWorldClientLuau,
+  buildWorldDataLuau,
+  buildWorldGroundModules,
+  buildWorldSceneryModules,
+} from './worldLuau';
+import { getWorldMap, WORLD_CHUNK, WORLD_PREFABS, type PrefabKey } from './worldMapSpec';
 import { buildBotCastleProfile, buildBotScoutReport } from './worldCastleIntel';
 
 /**
@@ -723,7 +728,20 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
   for (const key of Object.keys(WORLD_PREFABS) as PrefabKey[]) {
     checkRows(`modelo ${key}`, WORLD_PREFABS[key], worldPrefabs[key]);
   }
-  checkRows('chão do mundo', map.ground, data.ground as number[][]);
+  const isBase = (p: ScenePartSpec) => p.name.startsWith('ValleyFloorMundo');
+  checkRows('chão base do mundo', map.ground.filter(isBase), data.baseGround as number[][]);
+  const groundModules = buildWorldGroundModules();
+  compare.same('módulos do chão', groundModules.length, Number(data.groundModules));
+  const patches = groundModules.flatMap((source) =>
+    Object.entries(luaReturn(source) as unknown as Record<string, number[][]>)
+  );
+  const webPatches = new Map<string, ScenePartSpec[]>();
+  for (const p of map.ground.filter((g) => !isBase(g))) {
+    const key = `${Math.floor(p.position[0] / WORLD_CHUNK)}_${Math.floor(p.position[2] / WORLD_CHUNK)}`;
+    webPatches.set(key, [...(webPatches.get(key) ?? []), p]);
+  }
+  compare.same('blocos com manchas', webPatches.size, patches.length);
+  for (const [key, rows] of patches) checkRows(`manchas do bloco ${key}`, webPatches.get(key) ?? [], rows);
 
   const places = data.places as LuaRecord[];
   compare.same(
@@ -738,8 +756,11 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
     }
   });
 
-  const chunks = luaReturn(buildWorldSceneryLuau()) as unknown as Record<string, number[]>;
-  const instances = Object.values(chunks).reduce((sum, list) => sum + list.length / 5, 0);
+  const sceneryModules = buildWorldSceneryModules();
+  compare.same('módulos do cenário', sceneryModules.length, Number(data.sceneryModules));
+  const instances = sceneryModules
+    .flatMap((source) => Object.values(luaReturn(source) as unknown as Record<string, number[]>))
+    .reduce((sum, list) => sum + list.length / 5, 0);
   compare.same('objetos espalhados no mundo', map.landmarks.length + map.props.length, instances);
 
   compare.same(
@@ -764,6 +785,10 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
       base: BOT_RULES.battleBaseSeconds,
       porNivelSegundos: BOT_RULES.battlePerLevelSeconds,
       descanso: BOT_RULES.restSeconds,
+      rival: BOT_RULES.rivalSeconds,
+      fatia: BOT_RULES.raidShare,
+      escudo: BOT_RULES.shieldSeconds,
+      iniciante: BOT_RULES.beginnerLevel,
     },
     data.ataque
   );
@@ -791,7 +816,7 @@ test('paridade: perfis de castelo, equipamentos, torres e temas do Mapa do Mundo
     compare.same(`${place.id}: poder`, profile.power, luaBot.power);
     compare.same(`${place.id}: abates`, profile.kills, luaBot.kills);
     compare.same(`${place.id}: curtidas`, profile.baseLikes, luaBot.likes);
-    compare.same(`${place.id}: relação`, profile.relation, luaBot.relation);
+    assert.equal(luaBot.relation, undefined, 'a relação não pode ser fixa por base');
     compare.same(`${place.id}: tropas`, scout.estimatedTroops, luaBot.troops);
     compare.same(`${place.id}: torres`, scout.towerSummary.map((t) => ({ name: t.name, count: t.count, level: t.level })), luaBot.towers);
   }
