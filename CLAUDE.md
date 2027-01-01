@@ -66,8 +66,12 @@ Visual (pedido do dono):
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
 - O cenário e as manchas do chão do Mundo vão em módulos numerados, por causa do limite de
   200 mil caracteres por script.
-- O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
-  câmera. Os ids dos lugares já salvos não podem mudar: lugar novo entra depois dos antigos.
+- O Mundo tem 6400 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
+  câmera.
+- Reaproveitar o que não muda: a vegetação vem de blocos prontos por região
+  (`buildTile`/`expandBlock` em `worldMapSpec.ts`), repetidos com giro. A conta de
+  `expandBlock` é repetida no Roblox (`buildScenery` em `worldLuau.ts`): mude os dois. Quando
+  só um reino muda, redesenhe os lugares (`redrawPlaces`), não o bloco inteiro.
 
 Cuidados:
 
@@ -112,9 +116,11 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
 - Visual: a web usa material de desenho e um casco escuro como contorno; o Roblox usa
   `Highlight` e não aceita shader próprio. A aparência nunca fica idêntica.
 - Cores de dia e noite: os horários são os mesmos, mas cada lado tem os seus valores de luz.
-- Bases dos jogadores no Mundo e ataque entre jogadores só existem no Roblox. Quem está no
-  servidor ocupa o lugar de um Bot (`SPOTS` em `gatherLuau.ts`, guardado no salvamento); o
-  cliente troca os dados do lugar em `Vizinho` (`worldLuau.ts`). O servidor decide a batalha:
+- Bases dos jogadores no Mundo e ataque entre jogadores só existem no Roblox. Cada jogador
+  tem uma de 12 vagas (`PLAYER_SLOTS` em `worldMapSpec.ts`, guardada no salvamento), no mesmo
+  ponto para todos; o seu Castelo vai para a sua (`Casa` em `worldLuau.ts`) e as viagens
+  contam a partir dela. Vaga sem ninguém aparece como lote livre. Na web o jogador é sempre a
+  vaga 1. O tamanho do servidor no Creator Hub precisa ser 12. O servidor decide a batalha:
   leva 10% (no máximo o saque do Bot do mesmo nível), protege por 8 h quem foi saqueado, não
   deixa atacar Castelo abaixo do Nv 5 nem aliado. Os números estão em `BOT_RULES`.
 - A visita de demonstração (`webVisitDemo.ts`) é só da web.

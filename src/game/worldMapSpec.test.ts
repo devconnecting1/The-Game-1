@@ -10,6 +10,8 @@ import {
 import {
   buildWorldMap,
   cityTier,
+  expandBlock,
+  PLAYER_SLOTS,
   getWorldCoords,
   placePrefab,
   WORLD_CAMERA_LIMIT,
@@ -24,7 +26,7 @@ import {
 test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro', () => {
   const map = buildWorldMap();
   assert.deepEqual(map, buildWorldMap(), 'o mapa precisa ser o mesmo para todo jogador');
-  assert.ok(WORLD_HALF * 2 >= 4800);
+  assert.ok(WORLD_HALF * 2 >= 6400);
   assert.ok(WORLD_CAMERA_LIMIT < WORLD_HALF && WORLD_HALF < WORLD_GROUND_HALF);
   // A neblina fecha a borda antes de o chão acabar e depois do fim da área dos lugares
   assert.ok(WORLD_MIST_START > WORLD_CAMERA_LIMIT && WORLD_MIST_FULL < WORLD_GROUND_HALF);
@@ -32,7 +34,7 @@ test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro'
 
   const city = map.places[0];
   assert.deepEqual([city.kind, city.x, city.z], ['cidade', 0, 0]);
-  assert.deepEqual(getWorldCoords(0, 0), { x: 600, y: 600 });
+  assert.deepEqual(getWorldCoords(0, 0), { x: 800, y: 800 });
 
   assert.ok(map.places.length >= 50, `poucos lugares: ${map.places.length}`);
   for (const kind of ['ruina', 'roca', 'garimpo', 'acampamento', 'anta', 'queixada', 'loboGuara', 'onca']) {
@@ -103,29 +105,51 @@ test('Mapa do Mundo: cinco versões do reino, cada uma maior, a cada 5 níveis',
   }
 });
 
-test('Mapa do Mundo: bases Bot com níveis diferentes, mais fortes quanto mais longe', () => {
+test('Mapa do Mundo: 36 bases Bot e 12 vagas de jogadores, cada vaga com uma base fácil por perto', () => {
   const map = buildWorldMap();
   const bots = map.places.filter((p) => p.kind === 'bot');
-  assert.equal(bots.length, 24);
-  const distance = (b: { x: number; z: number }) => Math.hypot(b.x, b.z);
-  // As 10 perto do Castelo sobem de nível a cada passo; as das terras novas nunca descem
-  const near = bots.slice(0, 10).sort((a, b) => distance(a) - distance(b));
+  assert.equal(bots.length, 36);
+  const slots = map.places.filter((p) => p.kind === 'vaga');
+  assert.equal(slots.length, 12);
+  assert.deepEqual(
+    slots.map((p) => [p.id, p.x, p.z]),
+    PLAYER_SLOTS.map(([x, z], i) => [`vaga-${i + 1}`, x, z])
+  );
+  const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+  // As dez do centro sobem de nível a cada passo para longe
+  const near = bots.slice(0, 10).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   for (let i = 1; i < near.length; i++) {
     assert.ok(near[i].level > near[i - 1].level, `${near[i].name} fora de ordem`);
   }
-  const outer = bots.slice(10).sort((a, b) => distance(a) - distance(b));
-  for (let i = 1; i < outer.length; i++) {
-    assert.ok(outer[i].level >= outer[i - 1].level, `${outer[i].name} fora de ordem`);
+  for (const slot of slots) {
+    assert.ok(
+      bots.some((b) => b.level <= 6 && distance(b, slot) <= 500),
+      `${slot.id} sem base fácil por perto`
+    );
+    for (const other of slots) {
+      if (other !== slot) assert.ok(distance(slot, other) >= 900, `${slot.id} perto demais de ${other.id}`);
+    }
   }
   assert.deepEqual([...new Set(bots.map((b) => cityTier(b.level)))].sort(), [1, 2, 3, 4, 5]);
   assert.ok(bots.every((b) => b.name && Math.max(Math.abs(b.x), Math.abs(b.z)) <= WORLD_CAMERA_LIMIT));
-  // Nenhuma montanha em cima de uma base
-  for (const bot of bots) {
+  // Nada em cima de uma base ou de uma vaga
+  for (const base of [...bots, ...slots]) {
     for (const m of map.landmarks) {
-      assert.ok(Math.hypot(m.x - bot.x, m.z - bot.z) >= 30, `${m.prefab} em cima de ${bot.name}`);
+      assert.ok(distance(m, base) >= 30, `${m.prefab} em cima de ${base.id}`);
     }
   }
   assert.ok(map.props.every((p) => p.prefab !== ('laje' as string)), 'sem trilhas de pedra');
+});
+
+test('Mapa do Mundo: a vegetação é a soma dos blocos prontos reaproveitados', () => {
+  const map = buildWorldMap();
+  assert.ok(map.tiles.length < map.blocks.length / 20, 'os blocos prontos não estão sendo reaproveitados');
+  const expanded = map.blocks.flatMap((block) => {
+    const removed = new Set(block.removed);
+    return expandBlock(map.tiles[block.tile], block).filter((_, i) => !removed.has(i));
+  });
+  const key = (p: { prefab: string; x: number; z: number }) => `${p.prefab}|${p.x.toFixed(2)}|${p.z.toFixed(2)}`;
+  assert.deepEqual(expanded.map(key).sort(), map.props.map(key).sort());
 });
 
 test('Mapa do Mundo: o castelo inimigo é vermelho, não azul como o seu', () => {

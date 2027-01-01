@@ -741,10 +741,40 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
 
   const sceneryModules = buildWorldSceneryModules();
   compare.same('módulos do cenário', sceneryModules.length, Number(data.sceneryModules));
-  const instances = sceneryModules
-    .flatMap((source) => Object.values(luaReturn(source) as unknown as Record<string, number[]>))
-    .reduce((sum, list) => sum + list.length / 5, 0);
-  compare.same('objetos espalhados no mundo', map.landmarks.length + map.props.length, instances);
+  // Refaz o que o Roblox monta: montanhas por bloco mais o bloco pronto girado, sem os tirados
+  const scenery = Object.assign(
+    {},
+    ...sceneryModules.map((source) => luaReturn(source) as unknown as Record<string, number[]>)
+  ) as Record<string, number[]>;
+  const keys = data.prefabKeys as string[];
+  // Os dados do Roblox têm 1 casa: a web é arredondada do mesmo jeito antes de comparar
+  const round = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  const spot = (index: number, x: number, z: number) => `${keys[index - 1]}|${round(x)}|${round(z)}`;
+  const roblox: string[] = [];
+  for (const [name, values] of Object.entries(scenery)) {
+    if (/^-?\d+_-?\d+$/.test(name)) {
+      for (let i = 0; i < values.length; i += 5) roblox.push(spot(values[i], values[i + 1], values[i + 2]));
+    }
+    const block = /^b(-?\d+)_(-?\d+)$/.exec(name);
+    if (!block) continue;
+    const [tileIndex, turn, ...removed] = values;
+    const tile = scenery[`t${tileIndex}`] ?? [];
+    const skip = new Set(removed);
+    const ox = (Number(block[1]) + 0.5) * WORLD_CHUNK;
+    const oz = (Number(block[2]) + 0.5) * WORLD_CHUNK;
+    for (let i = 0; i < tile.length; i += 5) {
+      if (skip.has(i / 5 + 1)) continue;
+      let [x, z] = [tile[i + 1], tile[i + 2]];
+      for (let t = 0; t < turn; t++) [x, z] = [z, -x];
+      roblox.push(spot(tile[i], ox + x, oz + z));
+    }
+  }
+  const web = [...map.landmarks, ...map.props].map((p) => `${p.prefab}|${round(p.x)}|${round(p.z)}`);
+  compare.same('objetos espalhados no mundo', web.length, roblox.length);
+  const sortedWeb = web.sort();
+  const sortedRoblox = roblox.sort();
+  const off = sortedWeb.findIndex((v, i) => v !== sortedRoblox[i]);
+  if (off >= 0) compare.fail(`cenário do mundo diferente: web ${sortedWeb[off]}, Roblox ${sortedRoblox[off]}`);
 
   compare.same(
     'regras da coleta',

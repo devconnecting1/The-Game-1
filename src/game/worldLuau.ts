@@ -21,6 +21,7 @@ import {
   WORLD_MIUDEZAS,
   WORLD_PREFABS,
   WORLD_TILE,
+  WORLD_TOUCH_SKIP,
   type PrefabKey,
   type PropInstance,
   type WorldPart,
@@ -84,26 +85,34 @@ function splitModules(title: string, rows: string[]): string[] {
   return modules;
 }
 
-/** Onde cada modelo repetido fica, por bloco. */
+/**
+ * Cenário do mapa sem repetir dados: as montanhas por bloco, os blocos prontos de cada
+ * região uma vez só ("t1", "t2"...) e, para cada bloco do mapa ("b3_-2"), qual pronto ele
+ * usa, o giro e o que fica de fora.
+ */
 export function buildWorldSceneryModules(): string[] {
   const map = getWorldMap();
   const prefabKeys = Object.keys(WORLD_PREFABS) as PrefabKey[];
-  // Sequência plana por bloco: índice do modelo, x, z, giro, escala
+  // Sequência plana: índice do modelo, x, z, giro, escala
+  const flat = (p: PropInstance) =>
+    `${prefabKeys.indexOf(p.prefab) + 1},${num(p.x, 1)},${num(p.z, 1)},${num(p.yaw, 2)},${num(p.scale, 2)}`;
   const chunks = new Map<string, string[]>();
-  const push = (p: PropInstance) => {
+  for (const p of map.landmarks) {
     const key = chunkKey(p.x, p.z);
     let list = chunks.get(key);
     if (!list) {
       list = [];
       chunks.set(key, list);
     }
-    list.push(
-      `${prefabKeys.indexOf(p.prefab) + 1},${num(p.x, 1)},${num(p.z, 1)},${num(p.yaw, 2)},${num(p.scale, 2)}`
-    );
-  };
-  map.landmarks.forEach(push);
-  map.props.forEach(push);
+    list.push(flat(p));
+  }
   const rows = [...chunks.entries()].map(([key, list]) => `\t[${lua(key)}] = {${list.join(',')}},`);
+  map.tiles.forEach((tile, i) => rows.push(`\t["t${i + 1}"] = {${tile.map(flat).join(',')}},`));
+  for (const block of map.blocks) {
+    if (block.removed.length >= map.tiles[block.tile].length) continue;
+    const values = [block.tile + 1, block.turn, ...block.removed.map((i) => i + 1)];
+    rows.push(`\t["b${block.cx}_${block.cz}"] = {${values.join(',')}},`);
+  }
   return splitModules('Cenário do Mapa do Mundo', rows);
 }
 
@@ -142,13 +151,17 @@ function buildWorldTables(): { data: string; ground: string[] } {
     .map((key) => `\t\t${key} = {${WORLD_PREFABS[key].map(row).join(',')}},`)
     .join('\n');
 
+  const info = Object.entries(PLACE_INFO)
+    .map(([kind, i]) => `${kind}={name=${lua(i.name)},about=${lua(i.description)}}`)
+    .join(',');
   const places = map.places.map((p) => {
-    const info = PLACE_INFO[p.kind];
+    // Nome próprio só nas bases Bot: o resto sai da tabela por tipo
+    const name = p.name ? `name=${lua(p.name)},` : '';
     const model =
       p.kind === 'bot'
         ? `model=${lua(`bot${cityTier(p.level)}`)},alianca=${lua(botAllianceTag(p.id) ?? '')},`
         : '';
-    return `\t\t{id=${lua(p.id)},kind=${lua(p.kind)},${model}name=${lua(p.name ?? info.name)},about=${lua(info.description)},level=${p.level},x=${num(p.x, 1)},z=${num(p.z, 1)},yaw=${num(p.yaw, 3)},scale=${PLACE_SCALE[p.kind]},label=${placeLabelHeight(p, 1)},chunk=${lua(chunkKey(p.x, p.z))}},`;
+    return `\t\t{id=${lua(p.id)},kind=${lua(p.kind)},${model}${name}level=${p.level},x=${num(p.x, 1)},z=${num(p.z, 1)},yaw=${num(p.yaw, 3)},scale=${PLACE_SCALE[p.kind]},label=${placeLabelHeight(p, 1)},chunk=${lua(chunkKey(p.x, p.z))}},`;
   });
 
   const baseGround = map.ground.filter(isBaseGround).map((p) => `\t\t${row(p)},`).join('\n');
@@ -217,6 +230,9 @@ ${baseGround}
 	},
 	-- Modelos do chão miúdo: sem contorno e sem sombra
 	miudezas = {${WORLD_MIUDEZAS.map((key) => `${key}=true`).join(',')}},
+	info = {${info}},
+	-- Celular e tablet não montam estes modelos
+	touchSkip = {${WORLD_TOUCH_SKIP.map((key) => `${key}=true`).join(',')}},
 	places = {
 ${places.join('\n')}
 	},
@@ -323,6 +339,15 @@ local function juntar(prefixo, quantos)
 end
 DATA.chunks = juntar("KingshotMundoCenario", DATA.sceneryModules)
 DATA.groundChunks = juntar("KingshotMundoChao", DATA.groundModules)
+for _, place in ipairs(DATA.places) do
+	local info = DATA.info[place.kind]
+	place.name = place.name or info.name
+	place.about = info.about
+	-- Vaga de jogador: vira reino quando alguém do servidor está nela
+	place.vaga = place.kind == "vaga" or nil
+end
+-- Celular e tablet: menos peças
+local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local remotes = ReplicatedStorage:WaitForChild("KingshotRemotes")
 local syncState = remotes:WaitForChild("SyncState")
 local requestSync = remotes:WaitForChild("RequestSync")
@@ -413,7 +438,12 @@ local function getPrefab(key)
 	model = Instance.new("Model")
 	model.Name = key
 	for _, row in ipairs(DATA.prefabs[key]) do
-		makePart(row, model, Vector3.zero)
+		local part = makePart(row, model, Vector3.zero)
+		-- A mancha das matas é chão: mesma correção de verde das outras manchas
+		if string.sub(key, 1, 6) == "mancha" then
+			local c = part.Color
+			part.Color = Color3.new(c.R, c.G * 0.95, math.min(1, c.B + 0.11))
+		end
 	end
 	model.WorldPivot = CFrame.new()
 	prefabModels[key] = model
@@ -437,6 +467,54 @@ for index, place in ipairs(DATA.places) do
 	placesByChunk[place.chunk] = placesByChunk[place.chunk] or {}
 	table.insert(placesByChunk[place.chunk], index)
 end
+
+-- O meu Castelo fica na minha vaga, o mesmo ponto em que os outros me veem
+local Casa = { pos = Vector3.zero, vaga = nil }
+do
+	local function chunkOf(x, z)
+		return math.floor(x / DATA.chunk) .. "_" .. math.floor(z / DATA.chunk)
+	end
+
+	function Casa.distance(place)
+		return (Vector3.new(place.x, 0, place.z) - Casa.pos).Magnitude
+	end
+
+	-- Devolve os blocos a redesenhar quando a minha vaga muda
+	function Casa.sync()
+		local id = player:GetAttribute("MundoLugar")
+		local spot = nil
+		for _, place in ipairs(DATA.places) do
+			if place.vaga and place.id == id then spot = place end
+		end
+		-- Sem vaga (ainda carregando): o centro
+		local mine = spot and spot.id or "vaga-1"
+		if Casa.vaga == mine then return nil end
+		Casa.vaga = mine
+		local changed = {}
+		for _, place in ipairs(DATA.places) do
+			if place.vaga and (place.oculto or place.id == mine) then
+				place.oculto = place.id == mine
+				changed[place.chunk] = true
+				if place.oculto then
+					place.kind, place.dono, place.level, place.name = "vaga", nil, 1, DATA.info.vaga.name
+					Casa.pos = Vector3.new(place.x, 0, place.z)
+				end
+			end
+		end
+		local city = DATA.places[1]
+		local old = placesByChunk[city.chunk]
+		table.remove(old, table.find(old, 1))
+		changed[city.chunk] = true
+		city.x, city.z = Casa.pos.X, Casa.pos.Z
+		city.chunk = chunkOf(city.x, city.z)
+		placesByChunk[city.chunk] = placesByChunk[city.chunk] or {}
+		table.insert(placesByChunk[city.chunk], 1)
+		changed[city.chunk] = true
+		return changed
+	end
+end
+Casa.sync()
+
 
 local function makeOutline(parent)
 	local outline = Instance.new("Highlight")
@@ -592,8 +670,9 @@ local function addBillboard(folder, place)
 	local info = isBot and CASTLE_INTEL.bots[place.id] or nil
 	local botName = other and other.DisplayName or info and info.governor or place.name or "Reino"
 	local tagW = isBot and math.max(66, #botName * 7 + 14) or 0
+	local isFree = place.kind == "vaga"
 	local board = Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(isCity and 112 or isBot and (26 + tagW) or 24, 22)
+	board.Size = UDim2.fromOffset(isCity and 112 or isBot and (26 + tagW) or isFree and 44 or 24, 22)
 	board.AlwaysOnTop = true
 	board.MaxDistance = 900
 	board.LightInfluence = 0
@@ -609,6 +688,10 @@ local function addBillboard(folder, place)
 	badge.Font = Enum.Font.GothamBlack
 	badge.TextSize = 12
 	badge.Text = tostring(isCity and cityLevel or place.level)
+	if isFree then
+		badge.Size = UDim2.fromOffset(44, 20)
+		badge.Text = "Livre"
+	end
 	badge.Parent = board
 	Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
 
@@ -658,38 +741,96 @@ local function paintWindows(root, on)
 	end
 end
 
-local function loadChunk(key)
+local function spawnScenery(index, x, z, yaw, scale, props, small)
+	local prefab = DATA.prefabKeys[index]
+	if isTouch and DATA.touchSkip[prefab] then return end
+	local model = spawnModel(prefab, x, z, yaw, scale, DATA.miudezas[prefab] and small or props)
+	if DATA.miudezas[prefab] then
+		for _, part in ipairs(model:GetChildren()) do
+			if part:IsA("BasePart") then part.CastShadow = false end
+		end
+	end
+end
+
+-- Montanhas do bloco e o bloco pronto da região, girado, sem o que fica de fora
+-- (a mesma conta de expandBlock em worldMapSpec.ts)
+local function buildScenery(key)
 	local props = Instance.new("Model")
 	props.Name = key
-	local places = Instance.new("Model")
-	places.Name = key
 	local small = Instance.new("Folder")
 	small.Name = key
 	local flat = DATA.chunks[key]
 	if flat then
 		for i = 1, #flat, 5 do
-			local prefab = DATA.prefabKeys[flat[i]]
-			local model = spawnModel(prefab, flat[i + 1], flat[i + 2], flat[i + 3], flat[i + 4], DATA.miudezas[prefab] and small or props)
-			if DATA.miudezas[prefab] then
-				for _, part in ipairs(model:GetChildren()) do
-					if part:IsA("BasePart") then part.CastShadow = false end
-				end
+			spawnScenery(flat[i], flat[i + 1], flat[i + 2], flat[i + 3], flat[i + 4], props, small)
+		end
+	end
+	local block = DATA.chunks["b" .. key]
+	if block then
+		local tile, turn = DATA.chunks["t" .. block[1]], block[2]
+		local skip = {}
+		for i = 3, #block do skip[block[i]] = true end
+		local cx, cz = string.match(key, "^(%-?%d+)_(%-?%d+)$")
+		local ox, oz = (tonumber(cx) + 0.5) * DATA.chunk, (tonumber(cz) + 0.5) * DATA.chunk
+		for i = 1, #tile, 5 do
+			if not skip[(i + 4) / 5] then
+				local x, z = tile[i + 1], tile[i + 2]
+				for _ = 1, turn do x, z = z, -x end
+				spawnScenery(tile[i], ox + x, oz + z, tile[i + 3] + turn * math.pi / 2, tile[i + 4], props, small)
 			end
 		end
 	end
+	return props, small
+end
+
+local function buildPlaces(key)
+	local places = Instance.new("Model")
+	places.Name = key
 	for _, index in ipairs(placesByChunk[key] or {}) do
 		local place = DATA.places[index]
-		local modelKey = place.model or place.kind
-		if modelKey == "cidade" then
-			builtTier = cityTier()
-			modelKey = "cidade" .. builtTier
-		elseif place.dono then
-			modelKey = "cidade" .. math.clamp(math.floor(place.level / 5) + 1, 1, 5)
+		if not place.oculto then
+			local modelKey = place.model or place.kind
+			if modelKey == "cidade" then
+				builtTier = cityTier()
+				modelKey = "cidade" .. builtTier
+			elseif place.dono then
+				modelKey = "cidade" .. math.clamp(math.floor(place.level / 5) + 1, 1, 5)
+			elseif place.vaga then
+				modelKey = "lote"
+			end
+			spawnModel(modelKey, place.x, place.z, place.yaw, place.scale, places)
+			addBillboard(places, place)
 		end
-		spawnModel(modelKey, place.x, place.z, place.yaw, place.scale, places)
-		addBillboard(places, place)
 	end
 	if nightOn then paintWindows(places, true) end
+	return places
+end
+
+local function dropPlaces(key, model)
+	if DATA.places[1].chunk == key then cityLabel = nil end
+	for _, index in ipairs(placesByChunk[key] or {}) do
+		local place = DATA.places[index]
+		if place then botLabels[place.id] = nil end
+	end
+	model:Destroy()
+end
+
+-- O que não muda (árvores, pedras, montanhas) fica guardado ao sair da tela e volta pronto.
+-- Aparelhos de toque guardam menos blocos, para não gastar memória.
+local KEEP_LIMIT = isTouch and 12 or 40
+local kept, keptOrder = {}, {}
+
+local function loadChunk(key)
+	local saved = kept[key]
+	local props, small
+	if saved then
+		props, small = saved[1], saved[2]
+		kept[key] = nil
+		table.remove(keptOrder, table.find(keptOrder, key))
+	else
+		props, small = buildScenery(key)
+	end
+	local places = buildPlaces(key)
 	props.Parent = scenery
 	places.Parent = placeRoot
 	small.Parent = details
@@ -699,15 +840,27 @@ end
 local function unloadChunk(key)
 	local pair = loaded[key]
 	if not pair then return end
-	if key == "0_0" then cityLabel = nil end
-	for _, index in ipairs(placesByChunk[key] or {}) do
-		local place = DATA.places[index]
-		if place then botLabels[place.id] = nil end
+	dropPlaces(key, pair[2])
+	pair[1].Parent = nil
+	pair[3].Parent = nil
+	kept[key] = { pair[1], pair[3] }
+	table.insert(keptOrder, key)
+	while #keptOrder > KEEP_LIMIT do
+		local oldest = table.remove(keptOrder, 1)
+		kept[oldest][1]:Destroy()
+		kept[oldest][2]:Destroy()
+		kept[oldest] = nil
 	end
-	pair[1]:Destroy()
-	pair[2]:Destroy()
-	pair[3]:Destroy()
 	loaded[key] = nil
+end
+
+-- Só os reinos e lugares mudam (jogador que entra ou sai, Castelo que sobe): o resto fica
+local function redrawPlaces(key)
+	local pair = loaded[key]
+	if not pair then return end
+	dropPlaces(key, pair[2])
+	pair[2] = buildPlaces(key)
+	pair[2].Parent = placeRoot
 end
 
 -- As manchas do chão têm o próprio carregamento, com mais folga: um disco grande
@@ -760,7 +913,7 @@ local function streamChunks(budget)
 	for cx = x0, x1 do
 		for cz = z0, z1 do
 			local key = cx .. "_" .. cz
-			if not loaded[key] and (DATA.chunks[key] or placesByChunk[key]) then
+			if not loaded[key] and (DATA.chunks[key] or DATA.chunks["b" .. key] or placesByChunk[key]) then
 				table.insert(wanted, { key = key, d = (cx - centerX) ^ 2 + (cz - centerZ) ^ 2 })
 			end
 		end
@@ -986,7 +1139,7 @@ end
 -- Força, saque e tempo de uma base Bot (os mesmos números que o servidor usa)
 local function attackText(place)
 	local rules, travel = DATA.ataque, DATA.coleta
-	local way = math.floor(travel.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / travel.velocidade + 0.5)
+	local way = math.floor(travel.viagemBase + Casa.distance(place) / travel.velocidade + 0.5)
 	local total = way * 2 + rules.base + place.level * rules.porNivelSegundos
 	return string.format("Força deles %d · sua %d\\nSaque: %d Ouro e %d Comida · %s",
 		rules.forca[place.level], player:GetAttribute("ForcaTropas") or 0,
@@ -1047,14 +1200,14 @@ local castleFavorites = {}
 local castleLikes = {}
 
 -- ---------------------------------------------------------------- Bases dos jogadores do servidor
--- Quem está no servidor ocupa o lugar de um Bot (o servidor escolhe); quando sai, o Bot volta.
+-- Cada jogador do servidor tem a sua vaga no mapa, a mesma para todos verem; quando sai,
+-- a vaga volta a ser um lote livre.
 local Vizinho = {}
 do
 	local friends = {}
-	local base = {} -- nível e nome de Bot de cada lugar, para devolver quando o jogador sai
 
 	function Vizinho.owner(place)
-		if not place or place.kind ~= "bot" then return nil end
+		if not place or not place.vaga or place.oculto then return nil end
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player and other:GetAttribute("MundoLugar") == place.id then return other end
 		end
@@ -1125,15 +1278,14 @@ do
 		return nil
 	end
 
-	-- Troca Bot por jogador (e volta) nos dados do mapa; devolve os blocos a redesenhar
+	-- Troca lote por jogador (e volta) nos dados do mapa; devolve os blocos a redesenhar
 	function Vizinho.sync()
 		local changed = {}
 		for _, place in ipairs(DATA.places) do
-			if place.kind == "bot" then
-				base[place.id] = base[place.id] or { level = place.level, name = place.name }
+			if place.vaga then
 				local other = Vizinho.owner(place)
-				local level = base[place.id].level
-				local name = base[place.id].name
+				local level = 1
+				local name = DATA.info.vaga.name
 				local dono = nil
 				if other then
 					dono = other.UserId
@@ -1141,6 +1293,7 @@ do
 					name = "Reino de " .. other.DisplayName
 				end
 				if place.dono ~= dono or place.level ~= level then
+					place.kind = dono and "bot" or "vaga"
 					place.dono, place.level, place.name = dono, level, name
 					changed[place.chunk] = true
 				end
@@ -1730,7 +1883,7 @@ end
 
 local function tripOf(place)
 	local rules, travel = DATA.ataque, DATA.coleta
-	local way = math.floor(travel.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / travel.velocidade + 0.5)
+	local way = math.floor(travel.viagemBase + Casa.distance(place) / travel.velocidade + 0.5)
 	return way, way * 2 + rules.base + place.level * rules.porNivelSegundos
 end
 
@@ -2123,7 +2276,7 @@ openScoutFor = function(place)
 	local myPower = player:GetAttribute("ForcaTropas") or 0
 	local needed = rules.forca[place.level]
 	local gap = math.max(0, needed - myPower)
-	local way = math.floor(travel.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / travel.velocidade + 0.5)
+	local way = math.floor(travel.viagemBase + Casa.distance(place) / travel.velocidade + 0.5)
 	local total = way * 2 + rules.base + place.level * rules.porNivelSegundos
 	castleModal.Size = UDim2.fromOffset(396, 372)
 	mTitle.Text = "Relatório de Espionagem"
@@ -2536,9 +2689,9 @@ local function createTeam(place, kind)
 		teamsRoot.Parent = worldFolder
 		makeOutline(teamsRoot)
 	end
-	local dir = Vector3.new(place.x, 0, place.z).Unit
+	local dir = (Vector3.new(place.x, 0, place.z) - Casa.pos).Unit
 	-- Na base Bot o exército para antes das muralhas
-	local team = { from = dir * 13, to = Vector3.new(place.x, 0, place.z) - dir * (kind == "bot" and 20 or 9), dir = dir }
+	local team = { from = Casa.pos + dir * 13, to = Vector3.new(place.x, 0, place.z) - dir * (kind == "bot" and 20 or 9), dir = dir }
 	team.folder = Instance.new("Folder")
 	team.folder.Parent = teamsRoot
 	team.model = spawnModel(kind == "bot" and "tropa" or "equipe", 0, 0, 0, 1.5, team.folder)
@@ -2690,16 +2843,24 @@ local function step(dt)
 	cam.FieldOfView = FOV
 	cam.CFrame = CFrame.lookAt(look + Vector3.new(0, math.cos(PITCH_FROM_VERTICAL) * dist, math.sin(PITCH_FROM_VERTICAL) * dist), look)
 
-	-- O Castelo subiu de faixa: refaz o bloco do seu reino
-	if loaded["0_0"] and builtTier ~= cityTier() then unloadChunk("0_0") end
+	-- O Castelo subiu de faixa: refaz só o seu reino
+	if loaded[DATA.places[1].chunk] and builtTier ~= cityTier() then redrawPlaces(DATA.places[1].chunk) end
 	streamGround(6)
 	streamChunks(2)
 	stepTeams()
 
 	if os.clock() - lastSlow > 0.4 then
 		lastSlow = os.clock()
+		local moved = Casa.sync()
+		if moved then
+			for key in pairs(moved) do redrawPlaces(key) end
+			goal, target = Casa.pos, Casa.pos
+			-- As rotas das equipes saíam do ponto antigo
+			for _, team in pairs(teams) do team.folder:Destroy() end
+			table.clear(teams)
+		end
 		for key in pairs(Vizinho.sync()) do
-			if loaded[key] then unloadChunk(key) end
+			redrawPlaces(key)
 		end
 		paintBotLabels()
 		refreshCard()
@@ -2724,7 +2885,8 @@ entrarNoMundo = function(ponto)
 	isOpen = true
 	player:SetAttribute("NoMundo", true)
 	villageHud.Enabled = false
-	local onde = ponto and Vector3.new(ponto.x, 0, ponto.z) or Vector3.zero
+	for key in pairs(Casa.sync() or {}) do redrawPlaces(key) end
+	local onde = ponto and Vector3.new(ponto.x, 0, ponto.z) or Casa.pos
 	target, goal = onde, onde
 	dist = ponto and ponto.dist or START_DIST
 	goalDist = dist
@@ -2806,7 +2968,7 @@ end
 openBtn.MouseButton1Click:Connect(openWorld)
 exitBtn.MouseButton1Click:Connect(closeWorld)
 closeBtn.MouseButton1Click:Connect(function() card.Visible = false end)
-homeBtn.MouseButton1Click:Connect(function() goal = Vector3.zero end)
+homeBtn.MouseButton1Click:Connect(function() goal = Casa.pos end)
 
 -- ---------------------------------------------------------------- Toque, mouse e roda
 
@@ -2818,7 +2980,7 @@ local function selectAt(screenPos)
 		for _, index in ipairs(placesByChunk[key] or {}) do
 			local place = DATA.places[index]
 			local labelHeight = place.kind == "cidade" and DATA.cityLabel[cityTier()] or place.label
-			for _, height in ipairs({ 3, labelHeight }) do
+			for _, height in ipairs(place.oculto and {} or { 3, labelHeight }) do
 				local point, visible = cam:WorldToScreenPoint(ORIGIN + Vector3.new(place.x, height, place.z))
 				local d = (Vector2.new(point.X, point.Y) - screenPos).Magnitude
 				if visible and d < bestDist then best, bestDist = place, d end
@@ -2844,15 +3006,16 @@ local function selectAt(screenPos)
 		best.level,
 		math.round((best.x + DATA.half) / DATA.tile),
 		math.round((best.z + DATA.half) / DATA.tile))
+	if best.kind == "vaga" then cardMeta.Text = string.gsub(cardMeta.Text, "^Nível %d+ · ", "") end
 	local per = DATA.coleta.porNivel[best.kind]
 	if per then
 		local rules = DATA.coleta
-		local travel = math.floor(rules.viagemBase + math.sqrt(best.x * best.x + best.z * best.z) / rules.velocidade + 0.5)
+		local travel = math.floor(rules.viagemBase + Casa.distance(best) / rules.velocidade + 0.5)
 		local total = travel * 2 + rules.base + best.level * rules.porNivelSegundos
 		cardAbout.Text = string.format("%s Carga de %d %s · %d:%02d.", best.about, per * best.level,
 			best.kind == "roca" and "Comida" or "Ouro", math.floor(total / 60), total % 60)
 	else
-		cardAbout.Text = best.about .. " Aqui ainda não dá para atacar."
+		cardAbout.Text = best.about .. (best.kind == "vaga" and "" or " Aqui ainda não dá para atacar.")
 	end
 	card.Visible = true
 	refreshCard()
