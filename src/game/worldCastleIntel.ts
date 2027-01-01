@@ -719,6 +719,18 @@ export function buildBotPreviewKingdom(place: WorldPlace): KingdomState {
 }
 
 /** Resumo real de bônus e produção da sua cidade. */
+/** Linhas do painel "Bônus da Cidade", na mesma ordem na web e no Roblox */
+export const CITY_BONUS_LABELS = {
+  food: 'Produção de Comida',
+  gold: 'Produção de Ouro',
+  population: 'População',
+  army: 'Força do Exército',
+  towers: 'Defesa das Torres',
+  teams: 'Equipes no Mundo',
+  builders: 'Construtores',
+  alliance: 'Bônus de Aliança',
+} as const;
+
 export function buildOwnCityBonuses(state: KingdomState): CityBonusSummary {
   const keepLevel = state.plots.centro?.level ?? 1;
   const tier = cityTier(keepLevel);

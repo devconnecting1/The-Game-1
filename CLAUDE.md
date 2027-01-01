@@ -128,6 +128,10 @@ locais do Luau: ponha código novo dentro de `do ... end`.
 móveis, terrenos, custos, produção, câmeras, horários de dia e noite, postes, nuvens, Mapa do
 Mundo e regras da coleta e do ataque.
 
+`src/game/screenParity.test.ts` confere as telas que já foram igualadas: linhas do "Bônus da
+Cidade" (a lista é `CITY_BONUS_LABELS`), a barra do topo no Mundo, o "Ouro/h" da volta ao jogo
+e contornos que riscam o texto. Ao igualar outra tela, acrescente a conferência ali.
+
 Não cobre: o comportamento dos scripts, o desenho das telas, as cores de luz, rotação no cenário
 fixo e no Mundo, nem uma constante nova que ninguém ligou ao teste. Ao copiar um valor novo para
 o Luau, **acrescente a comparação no teste**. Se ele falhar, corrija o lado errado; não aumente a

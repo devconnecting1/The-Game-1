@@ -31,6 +31,7 @@ import {
   buildBotCastleProfile,
   buildBotScoutReport,
   CASTLE_RELATION_STYLES,
+  CITY_BONUS_LABELS,
   type CastleRelation,
 } from './worldCastleIntel';
 import { createInitialKingdomState } from './kingdomState';
@@ -1165,6 +1166,7 @@ cStats.TextWrapped = true
 cStats.Parent = castleCard
 corner(cStats, 8)
 local cStatsStr = Instance.new("UIStroke")
+cStatsStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 cStatsStr.Color = PARCH_LINE
 cStatsStr.Thickness = 1.2
 cStatsStr.Parent = cStats
@@ -1183,6 +1185,7 @@ cRecs.TextWrapped = true
 cRecs.Parent = castleCard
 corner(cRecs, 8)
 local cRecsStr = Instance.new("UIStroke")
+cRecsStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 cRecsStr.Color = Color3.fromRGB(150, 171, 84)
 cRecsStr.Thickness = 1.2
 cRecsStr.Parent = cRecs
@@ -1357,6 +1360,7 @@ local function makeGearCard(parent, pos, slot)
 	cardF.Parent = wrap
 	corner(cardF, 8)
 	local st = Instance.new("UIStroke")
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	st.Color = gc.brd
 	st.Thickness = 2
 	st.Parent = cardF
@@ -1402,6 +1406,7 @@ local function makeGearCard(parent, pos, slot)
 		g.Parent = wrap
 		corner(g, 3)
 		local gst = Instance.new("UIStroke")
+		gst.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		gst.Color = Color3.fromRGB(61, 52, 40)
 		gst.Thickness = 1
 		gst.Parent = g
@@ -1453,6 +1458,7 @@ local function openProfileFor(place)
 	portFrame.Parent = mContent
 	corner(portFrame, 14)
 	local pStr = Instance.new("UIStroke")
+	pStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	pStr.Color = Color3.fromRGB(61, 52, 40)
 	pStr.Thickness = 3
 	pStr.Parent = portFrame
@@ -1494,6 +1500,7 @@ local function openProfileFor(place)
 	infoBox.Parent = mContent
 	corner(infoBox, 10)
 	local ibStr = Instance.new("UIStroke")
+	ibStr.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	ibStr.Color = Color3.fromRGB(140, 127, 98)
 	ibStr.Thickness = 2
 	ibStr.Parent = infoBox
@@ -1578,6 +1585,7 @@ openScoutFor = function(place)
 	cmpBox.Parent = mContent
 	corner(cmpBox, 8)
 	local cs = Instance.new("UIStroke")
+	cs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	cs.Color = PARCH_LINE
 	cs.Thickness = 1.2
 	cs.Parent = cmpBox
@@ -1620,6 +1628,7 @@ openScoutFor = function(place)
 		f.Parent = mContent
 		corner(f, 8)
 		local st = Instance.new("UIStroke")
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		st.Color = PARCH_LINE
 		st.Thickness = 1.2
 		st.Parent = f
@@ -1652,6 +1661,7 @@ openScoutFor = function(place)
 	defBox.Parent = mContent
 	corner(defBox, 8)
 	local ds = Instance.new("UIStroke")
+	ds.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	ds.Color = PARCH_LINE
 	ds.Thickness = 1.2
 	ds.Parent = defBox
@@ -1670,6 +1680,7 @@ openScoutFor = function(place)
 	recBox.Parent = mContent
 	corner(recBox, 8)
 	local rs = Instance.new("UIStroke")
+	rs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	rs.Color = gap > 0 and Color3.fromRGB(200, 141, 58) or Color3.fromRGB(150, 171, 84)
 	rs.Thickness = 1.4
 	rs.Parent = recBox
@@ -1694,68 +1705,68 @@ end
 
 openBonuses = function()
 	clearModalContent()
-	local stats = player:FindFirstChild("leaderstats")
-	local powerVal = stats and stats:FindFirstChild("Poder") and stats.Poder.Value or 0
-	local myPower = player:GetAttribute("ForcaTropas") or 0
-	castleModal.Size = UDim2.fromOffset(396, 360)
+	castleModal.Size = UDim2.fromOffset(396, 362)
 	mTitle.Text = "Bônus da Cidade"
 	castleModal:SetAttribute("Mode", "Bônus da Cidade")
 
-	local grid = {
-		{ "Castelo", "Nv " .. tostring(cityLevel) .. " (" .. themeNameFor(cityLevel) .. ")" },
-		{ "Muralha", "Estágio " .. tostring(syncWallTier) .. "/5" },
-		{ "Poder Total", formatPtInt(powerVal) },
-		{ "Exército", formatPtInt(myPower) },
-		{ "Equipes", tostring(#coleta.marches) .. "/" .. tostring(teamLimit()) },
-		{ "Construtores", tostring(activeBuilderCount()) .. "/" .. tostring(syncMaxBuilders) },
+	local function attr(name)
+		return tonumber(player:GetAttribute(name)) or 0
+	end
+	local population = formatPtInt(attr("PopulacaoReino"))
+	local allianceTag = player:GetAttribute("AliancaTag")
+	local labels = {
+${Object.entries(CITY_BONUS_LABELS).map(([k, v]) => `\t\t${k} = "${v}",`).join('\n')}
 	}
-	for i, item in ipairs(grid) do
-		local col = (i - 1) % 2
-		local row = math.floor((i - 1) / 2)
+	local rows = {
+		{ labels.food, "+" .. formatPtInt(attr("ProducaoComida")) .. "/min" },
+		{ labels.gold, "+" .. formatPtInt(attr("ProducaoOuro")) .. "/min" },
+		{ labels.population, population .. "/" .. population },
+		{ labels.army, formatPtInt(attr("ForcaTropas")) .. " (" .. formatPtInt(attr("DpsTropas")) .. " DPS)" },
+		{ labels.towers, formatPtInt(attr("DpsTorres")) .. " DPS · Muralha " .. tostring(syncWallTier) .. "/5" },
+		{ labels.teams, tostring(#coleta.marches) .. "/" .. tostring(teamLimit()) },
+		{ labels.builders, tostring(activeBuilderCount()) .. "/" .. tostring(syncMaxBuilders) },
+		{ labels.alliance, (typeof(allianceTag) == "string" and allianceTag ~= "")
+			and ("+" .. tostring(attr("AliancaBonus")) .. "% ([" .. allianceTag .. "])") or "Sem aliança (0%)" },
+	}
+
+	local sub = Instance.new("TextLabel")
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.fromOffset(6, 0)
+	sub.Size = UDim2.new(1, -12, 0, 14)
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.TextColor3 = ESPRESSO
+	sub.Font = Enum.Font.GothamBold
+	sub.TextSize = 11
+	sub.Text = string.format("Castelo Nv %d · %s", cityLevel, themeNameFor(cityLevel))
+	sub.Parent = mContent
+
+	for i, item in ipairs(rows) do
 		local f = Instance.new("Frame")
-		f.Position = UDim2.new(col * 0.5, 4, 0, 4 + row * 54)
-		f.Size = UDim2.new(0.5, -8, 0, 48)
+		f.Position = UDim2.fromOffset(4, 18 + (i - 1) * 31)
+		f.Size = UDim2.new(1, -8, 0, 28)
 		f.BackgroundColor3 = PARCH_CARD
 		f.Parent = mContent
 		corner(f, 8)
 		local st = Instance.new("UIStroke")
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		st.Color = PARCH_LINE
 		st.Thickness = 1.2
 		st.Parent = f
-		local l = Instance.new("TextLabel")
-		l.BackgroundTransparency = 1
-		l.Size = UDim2.fromScale(1, 1)
-		l.TextColor3 = ESPRESSO
-		l.Font = Enum.Font.GothamBlack
-		l.TextSize = 11
-		l.Text = item[1] .. "\\n" .. item[2]
-		l.Parent = f
+		for side, text in ipairs(item) do
+			local l = Instance.new("TextLabel")
+			l.BackgroundTransparency = 1
+			l.Position = UDim2.fromOffset(10, 0)
+			l.Size = UDim2.new(1, -20, 1, 0)
+			l.TextColor3 = ESPRESSO
+			l.Font = side == 1 and Enum.Font.GothamBold or Enum.Font.GothamBlack
+			l.TextSize = 12
+			l.TextXAlignment = side == 1 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+			l.Text = text
+			l.Parent = f
+		end
 	end
 
-	local trBox = Instance.new("TextLabel")
-	trBox.Position = UDim2.fromOffset(4, 172)
-	trBox.Size = UDim2.new(1, -8, 0, 42)
-	trBox.BackgroundColor3 = Color3.fromRGB(233, 223, 200)
-	trBox.TextColor3 = ESPRESSO
-	trBox.Font = Enum.Font.GothamBlack
-	trBox.TextSize = 12
-	trBox.Text = string.format("Tropas: %d Arqueiros  ·  %d Escudeiros  ·  %d Cavaleiros", syncTroops.archer or 0, syncTroops.shield or 0, syncTroops.knight or 0)
-	trBox.Parent = mContent
-	corner(trBox, 8)
-
-	local recBox = Instance.new("TextLabel")
-	recBox.Position = UDim2.fromOffset(4, 222)
-	recBox.Size = UDim2.new(1, -8, 0, 36)
-	recBox.BackgroundColor3 = Color3.fromRGB(237, 242, 220)
-	recBox.TextColor3 = ESPRESSO
-	recBox.Font = Enum.Font.GothamBold
-	recBox.TextSize = 10
-	recBox.TextWrapped = true
-	recBox.Text = "Dica: treine mais tropas no Quartel de 2 andares e mantenha equipes coletando."
-	recBox.Parent = mContent
-	corner(recBox, 7)
-
-	local closeB = makeStyledBtn(mContent, "Voltar à Cidade", UDim2.new(0, 4, 1, -40), UDim2.new(1, -8, 0, 36), TEAL, Color3.new(1, 1, 1), TEAL_DARK)
+	local closeB = makeStyledBtn(mContent, "Retornar à Cidade", UDim2.new(0, 4, 1, -38), UDim2.new(1, -8, 0, 34), TEAL, Color3.new(1, 1, 1), TEAL_DARK)
 	closeB.MouseButton1Click:Connect(function()
 		castleModal.Visible = false
 		closeWorld()
@@ -1779,6 +1790,7 @@ local function openVisuals()
 		row.Parent = mContent
 		corner(row, 8)
 		local rs = Instance.new("UIStroke")
+		rs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		rs.Color = isAct and Color3.fromRGB(183, 137, 46) or PARCH_LINE
 		rs.Thickness = isAct and 2 or 1.2
 		rs.Parent = row
@@ -2054,8 +2066,8 @@ end
 
 -- O painel da vila fica escondido no Mundo: recursos, equipes e avisos aparecem aqui
 resources = Instance.new("TextLabel")
-resources.Position = UDim2.fromOffset(12, 12)
-resources.Size = UDim2.fromOffset(280, 28)
+resources.Position = UDim2.fromOffset(12, 64)
+resources.Size = UDim2.fromOffset(112, 28)
 resources.BackgroundColor3 = Color3.fromRGB(59, 49, 36)
 resources.BackgroundTransparency = 0.08
 resources.BorderSizePixel = 0
@@ -2094,11 +2106,7 @@ remotes:WaitForChild("ActionNotice").OnClientEvent:Connect(function(_, message)
 end)
 
 local function refreshResources()
-	local stats = player:FindFirstChild("leaderstats")
-	local gold = stats and stats:FindFirstChild("Ouro")
-	local food = stats and stats:FindFirstChild("Comida")
-	resources.Text = string.format("Ouro %d · Comida %d · Equipes %d/%d",
-		gold and gold.Value or 0, food and food.Value or 0, #coleta.marches, teamLimit())
+	resources.Text = string.format("Equipes %d/%d", #coleta.marches, teamLimit())
 end
 
 local lastSlow = 0

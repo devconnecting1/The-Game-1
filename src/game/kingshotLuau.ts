@@ -536,6 +536,22 @@ local function sendPlayerState(player)
 	local pState = playerStates[player.UserId]
 	if not pState then return end
 	SyncStateRE:FireClient(player, pState.plots, pState.troops, pState.wallTier, getPlayerMaxBuilders(pState))
+	-- Números do painel "Bônus da Cidade" (os mesmos da web)
+	local foodPerMin, goldPerMin = computeResourceRatesPerMinute(pState)
+	player:SetAttribute("ProducaoComida", foodPerMin)
+	player:SetAttribute("ProducaoOuro", goldPerMin)
+	local towerDps = 0
+	for _, st in pairs(pState.plots) do
+		local tower = st.towerType and TOWER_STATS[st.towerType]
+		if tower and (st.level or 0) > 0 then
+			towerDps += math.floor(tower.dps * (1 + (st.level - 1) * 0.25) + 0.5)
+		end
+	end
+	player:SetAttribute("DpsTorres", towerDps)
+	local army = pState.troops or {}
+	player:SetAttribute("DpsTropas", (army.archer or 0) * TROOP_STATS.archer.dps
+		+ (army.shield or 0) * TROOP_STATS.shield.dps
+		+ (army.knight or 0) * TROOP_STATS.knight.dps)
 	-- O Script da coleta lê o nível do Castelo por aqui
 	player:SetAttribute("CasteloNivel", (pState.plots.centro and pState.plots.centro.level) or 1)
 	-- Força das tropas para os ataques do Mundo (o Script KingshotColeta confere)
@@ -744,13 +760,7 @@ local function applyLoadedSaveAndAfk(player, pState, stats, saved)
 
 	local gainG, gainF = applyPassiveIncome(player, pState, cappedElapsed)
 	if (rawElapsed >= 30 and (gainG > 0 or gainF > 0)) or completedCount > 0 then
-		local goldPerMin = 0
-		for pId, pSt in pairs(pState.plots) do
-			local pDef = PLOT_DEFS[pId]
-			if pDef and (pSt.level or 0) > 0 then
-				goldPerMin += (pDef.prodGold or 0) * (1 + (pSt.level - 1) * 0.16)
-			end
-		end
+		local _, goldPerMin = computeResourceRatesPerMinute(pState)
 		local payload = {
 			elapsed = cappedElapsed,
 			maxSeconds = MAX_AFK_SECONDS,
@@ -1551,6 +1561,8 @@ local function sendAllianceState(player)
 			sendPlayerState(player)
 		end
 	end
+	player:SetAttribute("AliancaTag", snapshot and snapshot.tag or "")
+	player:SetAttribute("AliancaBonus", snapshot and snapshot.level * 5 or 0)
 	AllianceStateRE:FireClient(player, snapshot, buildAllianceDirectory())
 end
 
@@ -3181,7 +3193,18 @@ bar.BackgroundColor3 = Color3.fromRGB(59, 49, 36)
 bar.BackgroundTransparency = 0.04
 bar.BorderSizePixel = 0
 bar.ZIndex = 20
-bar.Parent = gui
+-- Barra em uma ScreenGui própria: continua visível no Mundo, como na web
+do
+	local barGui = Instance.new("ScreenGui")
+	barGui.Name = "KingshotBarra"
+	barGui.ResetOnSpawn = false
+	barGui.IgnoreGuiInset = true
+	barGui.DisplayOrder = -1
+	pcall(function() barGui.ScreenInsets = Enum.ScreenInsets.None end)
+	pcall(function() barGui.ClipToDeviceSafeArea = false end)
+	barGui.Parent = player:WaitForChild("PlayerGui")
+	bar.Parent = barGui
+end
 local barScale = Instance.new("UIScale")
 barScale.Scale = 1
 barScale.Parent = bar
@@ -7794,7 +7817,7 @@ do
 				math.floor(tonumber(payload.food) or 0),
 				(tonumber(payload.completed) or 0) > 0 and ("\\n" .. tostring(payload.completed) .. " obra(s) concluída(s)") or ""
 			)
-			sumLbl.Text = string.format("Resumo  ·  Perdas: 0  ·  Obras: %d  ·  +%d Ouro/h", tonumber(payload.completed) or 0, tonumber(payload.goldPerHour) or 0)
+			sumLbl.Text = string.format("Resumo  ·  Perdas: 0  ·  Obras: %d  ·  +%s Ouro/h", tonumber(payload.completed) or 0, formatCompactNum(payload.goldPerHour))
 			recLbl.Text = payload.capped
 				and "Dica: o limite de 12h foi atingido. Evolua seus prédios de recurso e volte antes desse prazo!"
 				or "Dica: construa ou aprimore o Quartel de 2 andares para treinar lotes maiores e conquistar o Mundo."
@@ -8064,6 +8087,7 @@ RunService.Heartbeat:Connect(function()
 			local hh = math.floor(h)
 			local mm = math.floor((h - hh) * 60)
 			local popCap = computeClientPopCap()
+			player:SetAttribute("PopulacaoReino", popCap)
 			foodHudLbl.Text = formatCompactNum(stats.Comida.Value)
 			popHudLbl.Text = tostring(popCap) .. "/" .. tostring(popCap)
 			goldHudLbl.Text = formatCompactNum(stats.Ouro.Value)
