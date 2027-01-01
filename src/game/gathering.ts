@@ -74,6 +74,18 @@ export const BOT_ALLIANCES: Array<[string, string]> = [
   ['LSB', 'Tropa do Lisboa'],
   ['ARC', 'Forte Araçá'],
   ['PTG', 'Alto Potiguara'],
+  ['PAI', 'Paiol do Juvenal'],
+  ['RSA', 'Sentinela da Rosa'],
+  ['PIT', 'Cercado Pitanga'],
+  ['DND', 'Bivaque da Dandara'],
+  ['NQM', 'Chácara Nhô Quim'],
+  ['LEN', 'Lenhadores do Tião'],
+  ['MQA', 'Torreão da Marquesa'],
+  ['JNR', 'Posto Januário'],
+  ['JOC', 'Reduto do Joca'],
+  ['LIA', 'Atalaia da Lia'],
+  ['DQJ', 'Guarda da Duquesa'],
+  ['UBI', 'Império Ubirajara'],
 ];
 
 export function botAllianceTag(placeId: string): string | null {

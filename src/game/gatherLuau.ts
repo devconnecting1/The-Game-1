@@ -1,3 +1,5 @@
+import { WORLD_PLAYERS } from './worldMapSpec';
+
 /**
  * Equipes no Roblox (coleta e ataque às bases Bot): o servidor decide tempos, forças e
  * cargas; o cliente só pede e desenha.
@@ -58,8 +60,8 @@ local function save(userId)
 	if not ok then warn("[Kingshot][Coleta] não salvou: " .. tostring(err)) end
 end
 
--- Lugares que os jogadores ocupam no Mundo, em ordem; o Bot mais fácil (bot-1) é o último a sair
-local SPOTS = { "bot-3", "bot-5", "bot-2", "bot-6", "bot-4", "bot-7", "bot-8", "bot-9", "bot-10", "bot-1" }
+-- Vagas dos jogadores no Mundo, em ordem de ocupação (a 1 é o centro)
+local SPOTS = { ${Array.from({ length: WORLD_PLAYERS }, (_, i) => `"vaga-${i + 1}"`).join(', ')} }
 
 local function ownerOf(placeId, except)
 	for _, other in ipairs(Players:GetPlayers()) do
@@ -89,7 +91,7 @@ local function sanitize(saved)
 	local state = { marches = {}, rest = {}, rivals = {}, shield = 0 }
 	if typeof(saved) ~= "table" then return state end
 	state.shield = tonumber(saved.shield) or 0
-	if places[saved.spot] then state.spot = saved.spot end
+	if places[saved.spot] and places[saved.spot].kind == "vaga" then state.spot = saved.spot end
 	for _, march in ipairs(typeof(saved.marches) == "table" and saved.marches or {}) do
 		if typeof(march) == "table" and places[march.placeId] and tonumber(march.returnAt) and tonumber(march.amount)
 			and tonumber(march.startedAt) and tonumber(march.arriveAt) and tonumber(march.leaveAt)
@@ -147,7 +149,13 @@ request.OnServerEvent:Connect(function(player, placeId)
 		notice:FireClient(player, "warn", "Evolua o Castelo até o Nv " .. DATA.nivelMundo .. " para abrir o Mundo.")
 		return
 	end
-	local isBot = place.kind == "bot"
+	-- Vaga com jogador é um alvo como uma base; vazia, não há o que fazer
+	local alvo = place.kind == "vaga" and ownerOf(placeId, player) or nil
+	if place.kind == "vaga" and not alvo then
+		notice:FireClient(player, "warn", "Este lote está livre.")
+		return
+	end
+	local isBot = place.kind == "bot" or alvo ~= nil
 	if not isBot and not RULES.porNivel[place.kind] then return end
 	local level = math.clamp(player:GetAttribute("CasteloNivel") or 1, 1, #RULES.equipes)
 	for _, march in ipairs(state.marches) do
@@ -166,8 +174,7 @@ request.OnServerEvent:Connect(function(player, placeId)
 		notice:FireClient(player, "warn", isBot and "Esta base ainda está se recompondo." or "Este lugar ainda está se recuperando.")
 		return
 	end
-	-- Lugar ocupado por um jogador do servidor: o alvo é ele, e quem decide é o servidor
-	local alvo = isBot and ownerOf(placeId, player) or nil
+	-- Contra jogador, quem decide é o servidor
 	local workLevel = place.level
 	if isBot then
 		local tag = player:GetAttribute("AliancaTag")
@@ -196,14 +203,17 @@ request.OnServerEvent:Connect(function(player, placeId)
 			return
 		end
 	end
-	local travel = math.floor(RULES.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / RULES.velocidade + 0.5)
+	-- A viagem conta a partir da vaga de quem saiu
+	local home = places[player:GetAttribute("MundoLugar") or ""]
+	local dx, dz = place.x - (home and home.x or 0), place.z - (home and home.z or 0)
+	local travel = math.floor(RULES.viagemBase + math.sqrt(dx * dx + dz * dz) / RULES.velocidade + 0.5)
 	local arriveAt = time + travel
 	local work = isBot and ATTACK.base + workLevel * ATTACK.porNivelSegundos
 		or RULES.base + place.level * RULES.porNivelSegundos
 	local leaveAt = arriveAt + work
 	table.insert(state.marches, {
 		placeId = placeId,
-		kind = place.kind,
+		kind = isBot and "bot" or place.kind,
 		-- Contra jogador, o saque só é conhecido na hora da batalha
 		alvo = alvo and alvo.UserId or nil,
 		amount = alvo and 0 or (isBot and ATTACK.ouro * place.level or RULES.porNivel[place.kind] * place.level),

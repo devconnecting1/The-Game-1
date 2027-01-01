@@ -240,6 +240,18 @@ const BOT_GOVERNORS = [
   'Major_Lisboa',
   'Araca_Forte9',
   'Potiguar_41',
+  'Juvenal_71',
+  'Rosinha_22',
+  'Pitanga_88',
+  'Dandara_07',
+  'NhoQuim_51',
+  'TiaoLenha_9',
+  'Aurora_Vix',
+  'Januario_45',
+  'Peixoto_63',
+  'LiaAndrade8',
+  'Jandira_90',
+  'Ubirajara_1',
 ];
 
 /** Retorna o username fictício do jogador para um lugar do mapa. */
