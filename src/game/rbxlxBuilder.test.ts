@@ -27,7 +27,8 @@ import {
   upgradePlot,
 } from './kingdomState';
 import { addSawmill, addSmelter, addWindmill } from './kingdomBuildingsSpec';
-import { PLOT_FOUNDATIONS } from './kingdomTerrainSpec';
+import { asColumn, solidsOverlap, toSolid } from './overlap';
+import { PLOT_FOUNDATIONS, plotDoor } from './kingdomTerrainSpec';
 import { buildKingshotRbxlx } from './rbxlxBuilder';
 import { buildKingdomSceneSpec, getPlotFocusCamera } from './sceneSpec';
 import { PartBuilder, type ScenePartSpec } from './sceneTypes';
@@ -379,24 +380,6 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
         `Non-wall part ${part.name} collides with wall cleanup prefix ^${cp}`
       );
     }
-  }
-
-  // Building entrance orientations match road connections
-  const byId = new Map(PLOT_DEFINITIONS.map((d) => [d.id, d]));
-  assert.equal(byId.get('casa4')?.yaw, Math.PI, 'Casa Sul must face North toward SWLoop');
-  for (const id of [
-    'casa1',
-    'casa2',
-    'casa3',
-    'cozinha',
-    'moinho',
-    'serraria',
-    'fundicao',
-    'quartel',
-    'torre2',
-    'torre3',
-  ]) {
-    assert.equal(byId.get(id)?.yaw ?? 0, 0, `${id} should be axis-aligned (yaw = 0)`);
   }
 
   // Focus camera clearance: NO plot focus camera may ever sit inside the Castle volume!
@@ -898,18 +881,15 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
       for (let j = i + 1; j < allT.length; j++) {
         const a = allT[i];
         const b = allT[j];
-        const ox =
-          Math.min(a.position[0] + a.size[0] / 2, b.position[0] + b.size[0] / 2) -
-          Math.max(a.position[0] - a.size[0] / 2, b.position[0] - b.size[0] / 2);
+        // Mesma cor na mesma altura não pisca: é assim que os trechos de um caminho se emendam
+        if (a.color.join() === b.color.join()) continue;
         const oy =
           Math.min(a.position[1] + a.size[1] / 2, b.position[1] + b.size[1] / 2) -
           Math.max(a.position[1] - a.size[1] / 2, b.position[1] - b.size[1] / 2);
-        const oz =
-          Math.min(a.position[2] + a.size[2] / 2, b.position[2] + b.size[2] / 2) -
-          Math.max(a.position[2] - a.size[2] / 2, b.position[2] - b.size[2] / 2);
+        if (oy <= 0.005) continue;
         assert.ok(
-          !(ox > 0.05 && oy > 0.005 && oz > 0.05),
-          `Terreno road/pad overlap: ${a.name} <-> ${b.name} (${ox.toFixed(2)}x${oy.toFixed(3)}x${oz.toFixed(2)})`
+          !solidsOverlap(toSolid(asColumn(a)), toSolid(asColumn(b))),
+          `Terreno road/pad overlap: ${a.name} <-> ${b.name} (altura ${oy.toFixed(3)})`
         );
       }
     }
@@ -977,37 +957,22 @@ test('All 24 plots have stepped stone foundations connected flush to entrance ro
       assert.equal(pf.x, def.x, `${def.id} foundation x mismatch`);
       assert.equal(pf.z, def.z, `${def.id} foundation z mismatch`);
 
-      // Non-tower plots with yaw=0 face south (+Z); yaw=π face north (-Z)
-      if (def.kind !== 'tower') {
-        const expectedSide = Math.abs(def.yaw ?? 0) > 2 ? 'north' : 'south';
-        assert.equal(pf.entranceSide, expectedSide, `${def.id} entranceSide must match yaw`);
-      }
-
-      // Entrance road curb must meet the foundation entrance edge flush (gap <= 0.05)
-      let ex = pf.x;
-      let ez = pf.z;
-      if (pf.entranceSide === 'south') ez += pf.d / 2;
-      if (pf.entranceSide === 'north') ez -= pf.d / 2;
-      if (pf.entranceSide === 'east') ex += pf.w / 2;
-      if (pf.entranceSide === 'west') ex -= pf.w / 2;
-
-      let bestDist = Infinity;
-      for (const r of roadCurbs) {
-        const ry = Math.abs(r.rotation?.[1] ?? 0);
-        if (ry > 0.01 && Math.abs(ry - Math.PI / 2) > 0.01) continue;
-        const rMinX = r.position[0] - r.size[0] / 2;
-        const rMaxX = r.position[0] + r.size[0] / 2;
-        const rMinZ = r.position[2] - r.size[2] / 2;
-        const rMaxZ = r.position[2] + r.size[2] / 2;
-        const dx = Math.max(0, ex - rMaxX, rMinX - ex);
-        const dz = Math.max(0, ez - rMaxZ, rMinZ - ez);
-        const dist = Math.hypot(dx, dz);
-        if (dist < bestDist) bestDist = dist;
-      }
-      assert.ok(
-        bestDist <= 0.05,
-        `${stage} ${pf.id} (${pf.entranceSide}) entrance road gap=${bestDist.toFixed(3)} exceeds 0.05`
-      );
+      // O caminho começa encostado na borda do terreno, na porta
+      const door = plotDoor(pf).at;
+      const starts = roadCurbs
+        .filter((r) => r.name.startsWith(`${pf.path}Curb`))
+        .map((r) => {
+          const a = r.rotation?.[1] ?? 0;
+          const half = r.size[0] / 2;
+          const end = (side: number) =>
+            Math.hypot(
+              r.position[0] + side * half * Math.cos(a) - door[0],
+              r.position[2] - side * half * Math.sin(a) - door[1]
+            );
+          return Math.min(end(-1), end(1));
+        });
+      const gap = Math.min(...starts);
+      assert.ok(gap <= 0.05, `${stage} ${pf.id}: caminho a ${gap.toFixed(3)} da porta`);
 
       // Building plinth / PlotPad rests flush at top of foundation deck (y = 0.20)
       const pad = pads.find((p) => p.plotId === def.id);

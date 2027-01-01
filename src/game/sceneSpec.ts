@@ -138,11 +138,18 @@ export function getPlotFocusCamera(
   if (kind === 'kitchen' || kind === 'cottage') {
     const isBehindCastle = z < -10 && Math.abs(x) < 28;
     const flank = isBehindCastle ? (x >= 0 ? 1 : -1) * 14 : -9;
+    // A câmera gira junto com a casa, para continuar olhando para a frente aberta dela
+    const yaw = PLOT_DEFINITIONS.find((d) => d.id === plotId)?.yaw ?? 0;
+    const turned = (dx: number, y: number, dz: number): [number, number, number] => [
+      x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
+      y,
+      z - dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    ];
     return {
       id: `focus-${plotId}`,
       label: plotId,
-      position: [x + flank, isBehindCastle ? 38 : 30, z + 24],
-      target: [x, 1.5, z + 5.5],
+      position: turned(flank, isBehindCastle ? 38 : 30, 24),
+      target: turned(0, 1.5, 5.5),
     };
   }
   if (kind === 'tower') {

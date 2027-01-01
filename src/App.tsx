@@ -188,7 +188,7 @@ export default function App() {
     }
     const pf = PLOT_FOUNDATIONS.find((f) => f.id === onboarding.nextTargetId);
     if (!pf) return null;
-    return { id: pf.id, x: pf.x, z: pf.z, w: pf.w, d: pf.d };
+    return { id: pf.id, x: pf.x, z: pf.z, w: pf.w, d: pf.d, yaw: pf.yaw };
   }, [visitingMode, previewExpanded, onboarding.active, onboarding.nextTargetId]);
 
   const constructionBadges = useMemo<ConstructionWorldBadge[]>(() => {
