@@ -748,6 +748,9 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
       porNivelSegundos: BOT_RULES.battlePerLevelSeconds,
       descanso: BOT_RULES.restSeconds,
       rival: BOT_RULES.rivalSeconds,
+      fatia: BOT_RULES.raidShare,
+      escudo: BOT_RULES.shieldSeconds,
+      iniciante: BOT_RULES.beginnerLevel,
     },
     data.ataque
   );
