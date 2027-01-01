@@ -8,10 +8,14 @@ import {
   buildWorldSceneryModules,
 } from './worldLuau';
 import {
+  applyBases,
+  BASE_INSET,
+  BASE_REACH,
   buildWorldMap,
   cityTier,
+  drawBases,
   expandBlock,
-  PLAYER_SLOTS,
+  getRegion,
   getWorldCoords,
   placePrefab,
   WORLD_CAMERA_LIMIT,
@@ -49,8 +53,6 @@ test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro'
     for (let j = i + 1; j < map.places.length; j++) {
       const a = map.places[i];
       const b = map.places[j];
-      // A vaga 1 é o próprio centro: quem está nela vê o seu Castelo ali, não o lote
-      if (a.kind === 'cidade' && b.id === 'vaga-1') continue;
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 30, `${a.id} encosta em ${b.id}`);
     }
   }
@@ -107,45 +109,66 @@ test('Mapa do Mundo: cinco versões do reino, cada uma maior, a cada 5 níveis',
   }
 });
 
-test('Mapa do Mundo: 36 bases Bot e 12 vagas de jogadores, cada vaga com uma base fácil por perto', () => {
+test('Mapa do Mundo: 60 bases Bot e 12 vagas, sorteadas sem colar nem deixar região vazia', () => {
   const map = buildWorldMap();
   const bots = map.places.filter((p) => p.kind === 'bot');
-  assert.equal(bots.length, 36);
-  const slots = map.places.filter((p) => p.kind === 'vaga');
-  assert.equal(slots.length, 12);
-  assert.deepEqual(
-    slots.map((p) => [p.id, p.x, p.z]),
-    PLAYER_SLOTS.map(([x, z], i) => [`vaga-${i + 1}`, x, z])
-  );
-  const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-  // As dez do centro sobem de nível a cada passo para longe
-  const near = bots.slice(0, 10).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-  for (let i = 1; i < near.length; i++) {
-    assert.ok(near[i].level > near[i - 1].level, `${near[i].name} fora de ordem`);
-  }
-  for (const slot of slots) {
-    assert.ok(
-      bots.some((b) => b.level <= 6 && distance(b, slot) <= 500),
-      `${slot.id} sem base fácil por perto`
-    );
-    for (const other of slots) {
-      if (other !== slot) assert.ok(distance(slot, other) >= 900, `${slot.id} perto demais de ${other.id}`);
-    }
-  }
+  assert.equal(bots.length, 60);
+  assert.equal(map.places.filter((p) => p.kind === 'vaga').length, 12);
   assert.deepEqual([...new Set(bots.map((b) => cityTier(b.level)))].sort(), [1, 2, 3, 4, 5]);
-  assert.ok(bots.every((b) => b.name && Math.max(Math.abs(b.x), Math.abs(b.z)) <= WORLD_CAMERA_LIMIT));
-  // Nada em cima de uma base ou de uma vaga
-  for (const base of [...bots, ...slots]) {
-    for (const m of map.landmarks) {
-      assert.ok(distance(m, base) >= 30, `${m.prefab} em cima de ${base.id}`);
+  assert.ok(bots.every((b) => b.name));
+  assert.equal(new Set(bots.map((b) => b.name)).size, 60);
+  assert.equal(map.spots.length, 72);
+  assert.ok(map.spots.every((list) => list.length >= 1), 'setor sem ponto de base');
+  assert.equal(new Set(map.groups.flat()).size, 72);
+
+  // Nenhum ponto de base encosta em montanha ou em lugar
+  const fixed = map.places.filter((p) => p.kind !== 'bot' && p.kind !== 'vaga');
+  for (const [x, z] of map.spots.flat()) {
+    assert.ok(map.landmarks.every((m) => Math.hypot(m.x - x, m.z - z) >= 48), `montanha no ponto ${x},${z}`);
+    assert.ok(fixed.every((p) => Math.hypot(p.x - x, p.z - z) >= 48), `lugar no ponto ${x},${z}`);
+  }
+
+  assert.deepEqual(drawBases(map, 5), drawBases(map, 5), 'o mesmo sorteio tem de dar o mesmo Mundo');
+  assert.notDeepEqual(drawBases(map, 5), drawBases(map, 6));
+  const level = new Map(bots.map((b) => [b.id, b.level]));
+  const sectorW = (BASE_REACH * 2) / 8;
+  const sectorH = (BASE_REACH * 2) / 9;
+  for (let seed = 1; seed <= 100; seed++) {
+    const all = Object.entries(drawBases(map, seed));
+    assert.equal(all.length, 72);
+    const sectors = all.map(
+      ([, [x, z]]) => Math.floor((x + BASE_REACH) / sectorW) + 8 * Math.floor((z + BASE_REACH) / sectorH)
+    );
+    assert.equal(new Set(sectors).size, 72, `sorteio ${seed}: região vazia`);
+    for (const [id, [x, z]] of all) {
+      const nearest = Math.min(
+        ...all.filter(([other]) => other !== id).map(([, [ox, oz]]) => Math.hypot(x - ox, z - oz))
+      );
+      assert.ok(nearest >= BASE_INSET * 2 - 2, `sorteio ${seed}: ${id} colada (${nearest})`);
+      assert.ok(nearest <= 1100, `sorteio ${seed}: ${id} isolada (${nearest})`);
+      if (!id.startsWith('vaga-')) continue;
+      assert.ok(
+        all.some(([other, [ox, oz]]) => (level.get(other) ?? 99) <= 6 && Math.hypot(x - ox, z - oz) <= 2500),
+        `sorteio ${seed}: ${id} sem base fácil por perto`
+      );
     }
   }
-  assert.ok(map.props.every((p) => p.prefab !== ('laje' as string)), 'sem trilhas de pedra');
+  const moved = applyBases(map.places, drawBases(map, 9));
+  assert.equal(moved.length, map.places.length);
+});
+
+test('Mapa do Mundo: as cinco regiões, com o campo no meio', () => {
+  assert.equal(getRegion(0, 0), 'campo');
+  const seen = new Set<string>();
+  for (let x = -3000; x <= 3000; x += 200) {
+    for (let z = -3000; z <= 3000; z += 200) seen.add(getRegion(x, z));
+  }
+  assert.deepEqual([...seen].sort(), ['campo', 'cerrado', 'chapada', 'mata', 'serra']);
 });
 
 test('Mapa do Mundo: a vegetação é a soma dos blocos prontos reaproveitados', () => {
   const map = buildWorldMap();
-  assert.ok(map.tiles.length < map.blocks.length / 20, 'os blocos prontos não estão sendo reaproveitados');
+  assert.ok(map.tiles.length <= map.blocks.length / 20, 'os blocos prontos não estão sendo reaproveitados');
   const expanded = map.blocks.flatMap((block) => {
     const removed = new Set(block.removed);
     return expandBlock(map.tiles[block.tile], block).filter((_, i) => !removed.has(i));

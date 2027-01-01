@@ -15,7 +15,7 @@ import {
 } from './overlap';
 import { buildKingdomSceneSpec } from './sceneSpec';
 import type { ScenePartSpec } from './sceneTypes';
-import { buildWorldMap, placeInstance, placePrefab } from './worldMapSpec';
+import { applyBases, buildWorldMap, clearAroundBases, drawBases, placeInstance, placePrefab } from './worldMapSpec';
 
 const isWall = (name: string) => /^(CastleWall|CastleMerlon|CastleButtress|Bastion|GateTower|GatePost|LowWall|WoodFence)/.test(name);
 
@@ -114,11 +114,14 @@ test('Vila: roça, barraca, feno e lenha não atravessam montanha, muralha nem e
 
 test('Mundo: árvore, pedra e moita não atravessam montanha, castelo, roça, base nem ruína', () => {
   const map = buildWorldMap();
-  const fixed = new SolidGrid(32);
-  const solid = [...map.landmarks, ...map.places.map((place) => placeInstance(place, 25))];
-  for (const instance of solid) for (const part of placePrefab(instance)) fixed.add(toSolid(part));
   const found = new Map<string, string>();
-  for (const prop of map.props) collide(placePrefab(prop), fixed, found);
+  for (const seed of [1, 7, 42]) {
+    const places = applyBases(map.places, drawBases(map, seed));
+    const fixed = new SolidGrid(32);
+    const solid = [...map.landmarks, ...places.map((place) => placeInstance(place, 25))];
+    for (const instance of solid) for (const part of placePrefab(instance)) fixed.add(toSolid(part));
+    for (const prop of clearAroundBases(map.props, places)) collide(placePrefab(prop), fixed, found);
+  }
   report('peças do Mundo atravessando', found);
 });
 
