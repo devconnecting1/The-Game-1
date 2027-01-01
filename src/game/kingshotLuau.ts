@@ -5073,6 +5073,9 @@ end)
 
 -- Read-only Visit Mode banner (a transição é a tela do carregamento, em KingshotTela)
 -- visitingSnapshot hoisted above onboarding helpers
+local ownPlotState = {}
+local ownKeepLv = 1
+local ownWallTier = 1
 local visitNoticeMsg = ""
 local visitNoticeIsWarn = false
 -- Preenchidos quando a visita começa, para voltar ao mesmo lugar de onde ela saiu
