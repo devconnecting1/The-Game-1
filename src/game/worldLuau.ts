@@ -4,7 +4,7 @@
  * da câmera, então o mundo grande não pesa no servidor nem no celular.
  */
 import { toRobloxGeometry } from './rbxlxBuilder';
-import type { RGB } from './sceneTypes';
+import type { RGB, ScenePartSpec } from './sceneTypes';
 import {
   CITY_LABEL_HEIGHT,
   cityTier,
