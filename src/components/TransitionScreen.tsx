@@ -50,7 +50,6 @@ export const TransitionScreen: React.FC<TransitionScreenProps> = ({ runId, label
       raf = requestAnimationFrame(tick);
     };
 
-    setFrame(getScreenFrame(0, null));
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [runId]);
