@@ -964,22 +964,40 @@ function addFallenLog(b: PartBuilder, x: number, z: number, yaw = 0, baseY = 0):
 }
 
 /**
- * Mancha de chão em blocos: um quadrado no meio e quatro menores em volta, girados, todos na
- * mesma altura e na mesma cor, para o contorno ficar irregular sem piscar e sem círculos.
+ * Mancha de chão: um disco no meio e quatro menores em volta, todos na mesma
+ * altura e na mesma cor, para o contorno ficar irregular sem piscar.
  */
 function addGroundPatch(b: PartBuilder, x: number, z: number, r: number, top: number, color: RGB, seed: number): void {
-  const block = (cx: number, cz: number, d: number, yaw: number) =>
-    b.box('ValleyFloorMancha', cx, top - 0.03, cz, d * 0.86, 0.06, d * 0.86, color, 'smoothPlastic', {
-      rotation: [0, yaw, 0],
+  const disc = (cx: number, cz: number, d: number) =>
+    b.box('ValleyFloorMancha', cx, top - 0.03, cz, d, 0.06, d, color, 'smoothPlastic', {
+      shape: 'cylinder',
       canCollide: false,
     });
-  block(x, z, r * 1.7, (hash2(seed, 9, 143) - 0.5) * 0.5);
+  disc(x, z, r * 1.7);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4 + hash2(seed, i, 141) * 0.2) * Math.PI * 2;
     const d = r * (0.8 + hash2(seed, i, 142) * 0.5);
-    block(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7, d, (hash2(seed, i, 144) - 0.5) * 1.2);
+    disc(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7, d);
   }
 }
+
+/**
+ * Manchas escuras sob as matas, na posição e no tamanho que o dono aprovou. São fixas: mexer
+ * nas árvores não muda o desenho do chão. Cada item é [x, z, raio].
+ */
+const WOOD_PATCHES: Array<[number, number, number]> = [
+    [-62.39, -95.53, 15], [-42, -91.33, 12], [-14.21, -91.79, 13], [-3.91, -92.68, 12], [24, -90.5, 11],
+    [47.6, -93.2, 14], [66.03, -94.05, 15], [92, -88, 13], [-82.19, -103.41, 12], [-63.51, -102.19, 15],
+    [-17.75, -102.79, 12], [1.81, -103.34, 15], [22, -102, 13], [68.14, -104.03, 15], [91, -105, 11],
+    [-84.2, -56.47, 12], [-90.28, -47.72, 14], [79.06, -56.43, 11], [95, 61, 11], [-21.2, 115.6, 14],
+    [-27.09, 154.96, 13], [135.6, 155.6, 14], [134, 174, 13], [12.55, 97.17, 11], [-130.24, 96, 15],
+    [-129.54, 155.45, 15], [-96.45, 203.26, 11], [148.13, 202.07, 15], [-18, 204, 13], [-7.37, 226.26, 15],
+    [132, 218, 13], [-92.42, 52.7, 13], [-103.32, 93.15, 14], [116.65, 96.95, 15], [116.57, 101.44, 15],
+    [95.47, 47.34, 15], [-4.75, 196.01, 15], [-138.31, 105.74, 15], [161.47, 103.91, 11],
+    [-145.22, 107.79, 14], [-106.39, 207.03, 15], [-111.77, 210.18, 11], [-59.89, 216.2, 15],
+    [-12.85, 228.88, 15], [49.89, 227.1, 15], [47.23, 232.42, 15], [55.54, 229.1, 13], [93.49, 224.29, 15],
+    [141.17, 205.23, 15], [161.09, 94.88, 15], [166.03, 92.03, 13],
+];
 
 /** Os três verdes que vão por cima do verde claro do vale. Todos abaixo das estradas (y 0.05). */
 function addGroundTones(b: PartBuilder): void {
@@ -990,23 +1008,7 @@ function addGroundTones(b: PartBuilder): void {
   village.forEach(([x, z, r], i) => addGroundPatch(b, x, z, r, 0.014, KPAL.grassVillage, 200 + i));
 
   // Escuro: debaixo das matas, uma mancha por grupo de árvores
-  const cells = new Map<string, { x: number; z: number; n: number }>();
-  for (const p of b.parts) {
-    if (!/^PineT1/.test(p.name)) continue;
-    const [x, , z] = p.position;
-    if (Math.hypot(x, z) < 66) continue;
-    const key = `${Math.round(x / 22)},${Math.round(z / 22)}`;
-    const cell = cells.get(key) ?? { x: 0, z: 0, n: 0 };
-    cell.x += x;
-    cell.z += z;
-    cell.n += 1;
-    cells.set(key, cell);
-  }
-  let seed = 300;
-  for (const c of cells.values()) {
-    if (c.n < 8) continue;
-    addGroundPatch(b, c.x / c.n, c.z / c.n, 9 + Math.min(c.n / 4, 6), 0.026, KPAL.grassForest, seed++);
-  }
+  WOOD_PATCHES.forEach(([x, z, r], i) => addGroundPatch(b, x, z, r, 0.026, KPAL.grassForest, 300 + i));
 
   // Escuro: ao pé das montanhas, ao longo da borda do vale
   const e = VALLEY_EDGE;

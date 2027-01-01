@@ -135,6 +135,22 @@ export function getPlotFocusCamera(
       target: [0, 8, -2],
     };
   }
+  if (kind === 'barracks') {
+    // O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta do interior.
+    // Ela acompanha o giro do prédio, para olhar sempre pela frente aberta.
+    const yaw = PLOT_DEFINITIONS.find((d) => d.id === plotId)?.yaw ?? 0;
+    const turned = (dx: number, y: number, dz: number): [number, number, number] => [
+      x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
+      y,
+      z - dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    ];
+    return {
+      id: `focus-${plotId}`,
+      label: plotId,
+      position: turned(-3, 36, 23),
+      target: turned(0, 1.5, 3),
+    };
+  }
   if (kind === 'kitchen' || kind === 'cottage') {
     const isBehindCastle = z < -10 && Math.abs(x) < 28;
     const flank = isBehindCastle ? (x >= 0 ? 1 : -1) * 14 : -9;

@@ -11,7 +11,12 @@ import {
   buildKingshotServerLuau,
 } from './kingshotLuau';
 import { buildKingshotPrefabsLuau } from './kingshotPrefabs';
-import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
+import {
+  buildWorldClientLuau,
+  buildWorldDataLuau,
+  buildWorldGroundModules,
+  buildWorldSceneryModules,
+} from './worldLuau';
 import { buildGatherServerLuau } from './gatherLuau';
 import { buildKingshotScreenLuau } from './screenTransition';
 
@@ -34,6 +39,21 @@ let _refId = 1;
 function nextRef(prefix = 'RBX'): string {
   _refId += 1;
   return `${prefix}_${_refId}`;
+}
+
+/** Os dados do Mundo passam do limite de um script: viram ModuleScripts numerados. */
+function worldModuleItems(prefix: string, sources: string[]): string {
+  return sources
+    .map(
+      (source, i) => `    <Item class="ModuleScript" referent="${nextRef('MOD')}">
+      <Properties>
+        <Content name="LinkedSource"><null></null></Content>
+        <string name="Name">${prefix}${i + 1}</string>
+        <ProtectedString name="Source">${escapeXml(source)}</ProtectedString>
+      </Properties>
+    </Item>`
+    )
+    .join('\n');
 }
 
 function buildRotMatrix(rot: [number, number, number] = [0, 0, 0]): number[] {
@@ -350,13 +370,8 @@ export function buildRbxlxFromSpec(spec: SceneSpec): string {
         <ProtectedString name="Source">${escapeXml(buildWorldDataLuau())}</ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="${nextRef('MOD')}">
-      <Properties>
-        <Content name="LinkedSource"><null></null></Content>
-        <string name="Name">KingshotMundoCenario</string>
-        <ProtectedString name="Source">${escapeXml(buildWorldSceneryLuau())}</ProtectedString>
-      </Properties>
-    </Item>
+${worldModuleItems('KingshotMundoCenario', buildWorldSceneryModules())}
+${worldModuleItems('KingshotMundoChao', buildWorldGroundModules())}
   </Item>
   <Item class="ServerScriptService" referent="RBX_SSS">
     <Properties>

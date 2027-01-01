@@ -12,6 +12,7 @@ import {
 import {
   getEffectiveFurnitureLevels,
   getFurnitureUpgradeCostGold,
+  getFurnitureCapacityBonus,
   getInteriorItems,
   hasCutawayInterior,
 } from './buildingInteriors';
@@ -532,7 +533,7 @@ export interface PlotRuntimeState {
   towerType?: TowerType;
   resourceKind?: ResourceBuildingKind;
   construction?: PlotConstructionState;
-  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real & Abrigo 1–4). */
+  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real, Abrigo 1–4 e Quartel). */
   furnitureLevels?: Record<string, number>;
 }
 
@@ -565,6 +566,8 @@ export interface KingdomState {
   marches?: GatherMarch[];
   /** Lugares já coletados e até quando descansam (ms). */
   restingNodes?: Record<string, number>;
+  /** Quem você atacou: id da base -> até quando continua inimigo (ms). */
+  rivals?: Record<string, number>;
   lastLog: string;
 }
 
@@ -920,7 +923,8 @@ export function trainTroopBatch(
     };
   }
   if (options?.requireBarracks && barracksLv > 0) {
-    const capacity = Math.round(13 + barracksLv * 4.4);
+    const capacity =
+      Math.round(13 + barracksLv * 4.4) + getFurnitureCapacityBonus(state.plots.quartel);
     if (qty > capacity) {
       return {
         ok: false,
@@ -1931,7 +1935,7 @@ export function deserializeKingdomSave(raw: unknown): SerializedKingdomSave | nu
       },
       plots,
       alliance,
-      ...sanitizeGathering(s.marches, s.restingNodes),
+      ...sanitizeGathering(s.marches, s.restingNodes, s.rivals),
       maxBuilders:
         typeof s.maxBuilders === 'number' && Number.isFinite(s.maxBuilders)
           ? Math.max(1, Math.floor(s.maxBuilders))
@@ -2091,7 +2095,7 @@ export function donateToAlliance(
   };
 }
 
-/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo). */
+/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo / Quartel). */
 export function upgradePlotFurniture(
   state: KingdomState,
   plotId: string,

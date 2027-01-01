@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildKingshotRbxlx } from './rbxlxBuilder';
-import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
+import {
+  buildWorldClientLuau,
+  buildWorldDataLuau,
+  buildWorldGroundModules,
+  buildWorldSceneryModules,
+} from './worldLuau';
 import {
   buildWorldMap,
   cityTier,
@@ -19,7 +24,7 @@ import {
 test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro', () => {
   const map = buildWorldMap();
   assert.deepEqual(map, buildWorldMap(), 'o mapa precisa ser o mesmo para todo jogador');
-  assert.ok(WORLD_HALF * 2 >= 1600);
+  assert.ok(WORLD_HALF * 2 >= 4800);
   assert.ok(WORLD_CAMERA_LIMIT < WORLD_HALF && WORLD_HALF < WORLD_GROUND_HALF);
   // A neblina fecha a borda antes de o chão acabar e depois do fim da área dos lugares
   assert.ok(WORLD_MIST_START > WORLD_CAMERA_LIMIT && WORLD_MIST_FULL < WORLD_GROUND_HALF);
@@ -27,7 +32,7 @@ test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro'
 
   const city = map.places[0];
   assert.deepEqual([city.kind, city.x, city.z], ['cidade', 0, 0]);
-  assert.deepEqual(getWorldCoords(0, 0), { x: 200, y: 200 });
+  assert.deepEqual(getWorldCoords(0, 0), { x: 600, y: 600 });
 
   assert.ok(map.places.length >= 50, `poucos lugares: ${map.places.length}`);
   for (const kind of ['ruina', 'roca', 'garimpo', 'acampamento', 'anta', 'queixada', 'loboGuara', 'onca']) {
@@ -63,15 +68,19 @@ test('Mapa do Mundo no Roblox: scripts no arquivo, dentro do limite de tamanho',
   // O campo Source de um script do Roblox aceita menos de 200 mil caracteres
   assert.ok(data.length < 199_000, `dados do mundo grandes demais: ${data.length}`);
   assert.ok(client.length < 199_000);
-  const scenery = buildWorldSceneryLuau();
-  assert.ok(scenery.length < 199_000, `cenário do mundo grande demais: ${scenery.length}`);
-  assert.ok(!scenery.includes('NaN') && !scenery.includes('undefined'));
+  const scenery = buildWorldSceneryModules();
+  const ground = buildWorldGroundModules();
+  for (const source of [...scenery, ...ground]) {
+    assert.ok(source.length < 199_000, `módulo do mundo grande demais: ${source.length}`);
+    assert.ok(!source.includes('NaN') && !source.includes('undefined'));
+  }
   assert.ok(!data.includes('NaN') && !data.includes('undefined'));
   assert.ok(client.includes('CornerWedgePart'));
 
   const xml = buildKingshotRbxlx();
   assert.ok(xml.includes('<string name="Name">KingshotMundoDados</string>'));
-  assert.ok(xml.includes('<string name="Name">KingshotMundoCenario</string>'));
+  scenery.forEach((_, i) => assert.ok(xml.includes(`<string name="Name">KingshotMundoCenario${i + 1}</string>`)));
+  ground.forEach((_, i) => assert.ok(xml.includes(`<string name="Name">KingshotMundoChao${i + 1}</string>`)));
   assert.ok(xml.includes('<string name="Name">KingshotMundo</string>'));
   assert.ok(xml.includes('GetAttribute(&quot;NoMundo&quot;)'));
 });
@@ -97,10 +106,16 @@ test('Mapa do Mundo: cinco versões do reino, cada uma maior, a cada 5 níveis',
 test('Mapa do Mundo: bases Bot com níveis diferentes, mais fortes quanto mais longe', () => {
   const map = buildWorldMap();
   const bots = map.places.filter((p) => p.kind === 'bot');
-  assert.equal(bots.length, 10);
-  const byDistance = [...bots].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-  for (let i = 1; i < byDistance.length; i++) {
-    assert.ok(byDistance[i].level > byDistance[i - 1].level, `${byDistance[i].name} fora de ordem`);
+  assert.equal(bots.length, 24);
+  const distance = (b: { x: number; z: number }) => Math.hypot(b.x, b.z);
+  // As 10 perto do Castelo sobem de nível a cada passo; as das terras novas nunca descem
+  const near = bots.slice(0, 10).sort((a, b) => distance(a) - distance(b));
+  for (let i = 1; i < near.length; i++) {
+    assert.ok(near[i].level > near[i - 1].level, `${near[i].name} fora de ordem`);
+  }
+  const outer = bots.slice(10).sort((a, b) => distance(a) - distance(b));
+  for (let i = 1; i < outer.length; i++) {
+    assert.ok(outer[i].level >= outer[i - 1].level, `${outer[i].name} fora de ordem`);
   }
   assert.deepEqual([...new Set(bots.map((b) => cityTier(b.level)))].sort(), [1, 2, 3, 4, 5]);
   assert.ok(bots.every((b) => b.name && Math.max(Math.abs(b.x), Math.abs(b.z)) <= WORLD_CAMERA_LIMIT));
