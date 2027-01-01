@@ -72,7 +72,8 @@ test('no Roblox a relação também sai sozinha', () => {
   assert.ok(!world.includes('Relação alterada'), 'ainda dá para escolher a relação à mão');
   const gather = buildGatherServerLuau();
   assert.ok(gather.includes('state.rivals[alvo and ("u:" .. tostring(alvo.UserId)) or placeId] = leaveAt + ATTACK.rival'));
-  assert.ok(gather.includes('place.alianca == tag'), 'o servidor deixa atacar um aliado');
+  assert.ok(gather.includes('local theirs = place.alianca'));
+  assert.ok(gather.includes('theirs == tag'), 'o servidor deixa atacar um aliado');
 });
 
 test('os jogadores do servidor aparecem no Mundo e o servidor decide o ataque', () => {
