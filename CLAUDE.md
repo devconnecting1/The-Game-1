@@ -42,7 +42,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `kingdomBuildingsSpec.ts`               | `KingshotPrefabs` (obras e muralha)    | `kingshotPrefabs.ts` |
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
 | `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
-| `worldMapSpec.ts`                       | `KingshotMundoDados` e `KingshotMundoCenario` (Mapa do Mundo) | `worldLuau.ts` |
+| `worldMapSpec.ts`                       | `KingshotMundoDados`, `…Cenario1…` e `…Chao1…` (Mundo) | `worldLuau.ts` |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
@@ -52,13 +52,22 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 Visual (pedido do dono):
 
 - Árvores são só pinheiros facetados (`pineTrees.ts`): quatro formatos e três tons. Plantas,
-  feno, arbustos e manchas de chão são blocos. Não usar árvore redonda, amarela nem formas
-  circulares na vegetação, nas roças e no chão.
+  feno e arbustos são blocos. Não usar árvore redonda, amarela nem formas circulares na
+  vegetação e nas roças.
+- As manchas do chão são **círculos** (o dono pediu para manter): verde escuro sob as matas,
+  oliva em volta das roças e garimpos. Na Base as das matas são fixas (`WOOD_PATCHES`). No
+  Roblox, o gramado do Mundo é compensado no cliente (`worldLuau.ts`) para ficar como na web.
 - Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
   Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
   Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.
-- O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
-  caracteres por script.
+- Mapa do Mundo: abre no Castelo 5 (`WORLD_UNLOCK_KEEP_LEVEL`, `kingdomState.ts`). O botão fica
+  trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
+- Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
+  bandeira) em todos os estágios; senão o tema do Castelo não pinta.
+- O cenário e as manchas do chão do Mundo vão em módulos numerados, por causa do limite de
+  200 mil caracteres por script.
+- O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
+  câmera. Os ids dos lugares já salvos não podem mudar: lugar novo entra depois dos antigos.
 
 Cuidados:
 

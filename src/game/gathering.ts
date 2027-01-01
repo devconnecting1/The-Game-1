@@ -60,6 +60,20 @@ export const BOT_ALLIANCES: Array<[string, string]> = [
   ['SNR', 'Legião Serra Negra'],
   ['SVR', 'Frota de Severino'],
   ['RVM', 'Trono Vermelho'],
+  ['BLM', 'Arraial do Belmiro'],
+  ['JRM', 'Vigias da Jurema'],
+  ['TNH', 'Compadres do Curral'],
+  ['BNC', 'Guarda da Bonança'],
+  ['AUR', 'Sítio do Aurélio'],
+  ['AMC', 'Moenda do Amâncio'],
+  ['IRC', 'Bastião de Iracema'],
+  ['FRZ', 'Porteira Ferraz'],
+  ['NRB', 'Vigia de Norberto'],
+  ['ZLM', 'Rancho da Zulmira'],
+  ['BNT', 'Casa do Bento'],
+  ['LSB', 'Tropa do Lisboa'],
+  ['ARC', 'Forte Araçá'],
+  ['PTG', 'Alto Potiguara'],
 ];
 
 export function botAllianceTag(placeId: string): string | null {

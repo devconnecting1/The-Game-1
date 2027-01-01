@@ -4,7 +4,7 @@
  * da câmera, então o mundo grande não pesa no servidor nem no celular.
  */
 import { toRobloxGeometry } from './rbxlxBuilder';
-import type { RGB } from './sceneTypes';
+import type { RGB, ScenePartSpec } from './sceneTypes';
 import {
   CITY_LABEL_HEIGHT,
   cityTier,
@@ -35,6 +35,7 @@ import {
   TERRENO_UNLOCK_KEEP_LEVEL,
   TROOP_SPECS,
   type TroopType,
+  WORLD_UNLOCK_KEEP_LEVEL,
 } from './kingdomState';
 import {
   buildBotCastleProfile,
@@ -61,8 +62,30 @@ function lua(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
-/** Onde cada modelo repetido fica, por bloco (à parte: o Source de um script tem limite de tamanho). */
-export function buildWorldSceneryLuau(): string {
+/** O Source de um script do Roblox tem limite de tamanho: os dados grandes vão em vários módulos. */
+const MODULE_LIMIT = 180_000;
+
+function splitModules(title: string, rows: string[]): string[] {
+  const modules: string[] = [];
+  let block: string[] = [];
+  let size = 0;
+  const close = () => {
+    if (block.length === 0) return;
+    modules.push(`-- ${title} (gerado a partir de worldMapSpec.ts)\nreturn {\n${block.join('\n')}\n}\n`);
+    block = [];
+    size = 0;
+  };
+  for (const row of rows) {
+    if (size + row.length > MODULE_LIMIT) close();
+    block.push(row);
+    size += row.length + 1;
+  }
+  close();
+  return modules;
+}
+
+/** Onde cada modelo repetido fica, por bloco. */
+export function buildWorldSceneryModules(): string[] {
   const map = getWorldMap();
   const prefabKeys = Object.keys(WORLD_PREFABS) as PrefabKey[];
   // Sequência plana por bloco: índice do modelo, x, z, giro, escala
@@ -80,19 +103,16 @@ export function buildWorldSceneryLuau(): string {
   };
   map.landmarks.forEach(push);
   map.props.forEach(push);
-  const rows = [...chunks.entries()]
-    .map(([key, list]) => `\t[${lua(key)}] = {${list.join(',')}},`)
-    .join('\n');
-  return `-- Cenário do Mapa do Mundo (gerado a partir de worldMapSpec.ts)
-return {
-${rows}
-}
-`;
+  const rows = [...chunks.entries()].map(([key, list]) => `\t[${lua(key)}] = {${list.join(',')}},`);
+  return splitModules('Cenário do Mapa do Mundo', rows);
 }
 
 const chunkKey = (x: number, z: number) => `${Math.floor(x / WORLD_CHUNK)}_${Math.floor(z / WORLD_CHUNK)}`;
 
-export function buildWorldDataLuau(): string {
+/** Ladrilhos do chão base ficam sempre carregados; as manchas vão por bloco. */
+const isBaseGround = (p: ScenePartSpec) => p.name.startsWith('ValleyFloorMundo');
+
+function buildWorldTables(): { data: string; ground: string[] } {
   const map = getWorldMap();
   const palette: string[] = [];
   const colorIndex = (c: RGB): number => {
@@ -131,13 +151,31 @@ export function buildWorldDataLuau(): string {
     return `\t\t{id=${lua(p.id)},kind=${lua(p.kind)},${model}name=${lua(p.name ?? info.name)},about=${lua(info.description)},level=${p.level},x=${num(p.x, 1)},z=${num(p.z, 1)},yaw=${num(p.yaw, 3)},scale=${PLACE_SCALE[p.kind]},label=${placeLabelHeight(p, 1)},chunk=${lua(chunkKey(p.x, p.z))}},`;
   });
 
-  const ground = map.ground.map((p) => `\t\t${row(p)},`).join('\n');
+  const baseGround = map.ground.filter(isBaseGround).map((p) => `\t\t${row(p)},`).join('\n');
+  const patches = new Map<string, string[]>();
+  for (const p of map.ground) {
+    if (isBaseGround(p)) continue;
+    const key = chunkKey(p.position[0], p.position[2]);
+    let list = patches.get(key);
+    if (!list) {
+      list = [];
+      patches.set(key, list);
+    }
+    list.push(row(p));
+  }
+  const ground = splitModules(
+    'Manchas do chão do Mapa do Mundo',
+    [...patches.entries()].map(([key, list]) => `\t[${lua(key)}] = {${list.join(',')}},`)
+  );
 
-  return `-- Mapa do Mundo (gerado a partir de worldMapSpec.ts)
+  const data = `-- Mapa do Mundo (gerado a partir de worldMapSpec.ts)
 return {
+	sceneryModules = ${buildWorldSceneryModules().length},
+	groundModules = ${ground.length},
 	originX = ${WORLD_ROBLOX_ORIGIN_X},
 	half = ${WORLD_HALF},
 	cameraLimit = ${WORLD_CAMERA_LIMIT},
+	nivelMundo = ${WORLD_UNLOCK_KEEP_LEVEL},
 	chunk = ${WORLD_CHUNK},
 	tile = ${WORLD_TILE},
 	cityLabel = {${CITY_LABEL_HEIGHT.join(',')}},
@@ -174,8 +212,8 @@ return {
 	prefabs = {
 ${prefabs}
 	},
-	ground = {
-${ground}
+	baseGround = {
+${baseGround}
 	},
 	-- Modelos do chão miúdo: sem contorno e sem sombra
 	miudezas = {${WORLD_MIUDEZAS.map((key) => `${key}=true`).join(',')}},
@@ -184,7 +222,11 @@ ${places.join('\n')}
 	},
 }
 `;
+  return { data, ground };
 }
+
+export const buildWorldDataLuau = (): string => buildWorldTables().data;
+export const buildWorldGroundModules = (): string[] => buildWorldTables().ground;
 
 function buildCastleIntelLuau(): string {
   const map = getWorldMap();
@@ -269,7 +311,18 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local Tela = require(game:GetService("ReplicatedFirst"):WaitForChild("KingshotTela"))
 local DATA = require(ReplicatedStorage:WaitForChild("KingshotMundoDados"))
-DATA.chunks = require(ReplicatedStorage:WaitForChild("KingshotMundoCenario"))
+-- Junta os módulos numerados numa tabela só
+local function juntar(prefixo, quantos)
+	local tudo = {}
+	for i = 1, quantos do
+		for key, value in pairs(require(ReplicatedStorage:WaitForChild(prefixo .. i))) do
+			tudo[key] = value
+		end
+	end
+	return tudo
+end
+DATA.chunks = juntar("KingshotMundoCenario", DATA.sceneryModules)
+DATA.groundChunks = juntar("KingshotMundoChao", DATA.groundModules)
 local remotes = ReplicatedStorage:WaitForChild("KingshotRemotes")
 local syncState = remotes:WaitForChild("SyncState")
 local requestSync = remotes:WaitForChild("RequestSync")
@@ -353,8 +406,11 @@ local function makePart(row, parent, offset)
 	return part
 end
 
+-- (em blocos "do" por causa do limite de 200 variáveis locais do Luau)
+local getPrefab
+do
 local prefabModels = {}
-local function getPrefab(key)
+getPrefab = function(key)
 	local model = prefabModels[key]
 	if model then return model end
 	model = Instance.new("Model")
@@ -365,6 +421,7 @@ local function getPrefab(key)
 	model.WorldPivot = CFrame.new()
 	prefabModels[key] = model
 	return model
+end
 end
 
 local function spawnModel(key, x, z, yaw, scale, parent)
@@ -397,25 +454,36 @@ end
 
 -- O Roblox não aceita shader: a névoa da borda são camadas transparentes em anel,
 -- cada vez mais altas e fechadas para fora, e bolas de névoa que quebram a linha reta
-local MIST_REACH = 1800
+local buildMist, paintMist
+do
+local MIST_REACH = DATA.mistFull + 930
+-- Uma peça do Roblox vai até 2048 studs: faixas maiores são divididas
+local MAX_PART = 2000
 
 local function mistPart(parent, position, size, transparency, shape)
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	if shape then part.Shape = shape end
-	part.Size = size
-	part.Position = ORIGIN + position
-	part.Transparency = transparency
-	part.Parent = parent
-	table.insert(mistParts, part)
+	local nx, nz = math.ceil(size.X / MAX_PART), math.ceil(size.Z / MAX_PART)
+	local piece = Vector3.new(size.X / nx, size.Y, size.Z / nz)
+	for i = 1, nx do
+		for j = 1, nz do
+			local part = Instance.new("Part")
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanTouch = false
+			part.CanQuery = false
+			part.CastShadow = false
+			part.Material = Enum.Material.SmoothPlastic
+			if shape then part.Shape = shape end
+			part.Size = piece
+			part.Position = ORIGIN + position
+				+ Vector3.new((i - (nx + 1) / 2) * piece.X, 0, (j - (nz + 1) / 2) * piece.Z)
+			part.Transparency = transparency
+			part.Parent = parent
+			table.insert(mistParts, part)
+		end
+	end
 end
 
-local function buildMist(parent)
+buildMist = function(parent)
 	local start, full = DATA.mistStart, DATA.mistFull
 	-- {distância do centro, altura, transparência}
 	local layers = {
@@ -452,7 +520,7 @@ local function buildMist(parent)
 end
 
 local mistTint = nil
-local function paintMist()
+paintMist = function()
 	-- Clara de dia, azul escura de noite, para nunca brilhar no escuro
 	local hour = Lighting.ClockTime
 	local night = hour < 6.2 or hour > 18.2
@@ -463,6 +531,21 @@ local function paintMist()
 		part.Color = color
 	end
 end
+end
+
+-- A correção de cor do Roblox apaga o azul do gramado e o deixa mais claro que na web.
+-- Só o chão verde é compensado aqui; os dados continuam com as mesmas cores da web.
+local function makeGroundPart(row, parent)
+	local part = makePart(row, parent, ORIGIN)
+	part.CastShadow = false
+	local c = part.Color
+	if c.G > c.R and c.G > c.B then
+		part.Color = Color3.new(c.R, c.G * 0.95, math.min(1, c.B + 0.11))
+	end
+end
+
+local groundFolder
+local loadedGround = {}
 
 local function ensureWorld()
 	if worldFolder then return end
@@ -471,8 +554,9 @@ local function ensureWorld()
 	local ground = Instance.new("Folder")
 	ground.Name = "Chao"
 	ground.Parent = worldFolder
-	for _, row in ipairs(DATA.ground) do
-		makePart(row, ground, ORIGIN).CastShadow = false
+	groundFolder = ground
+	for _, row in ipairs(DATA.baseGround) do
+		makeGroundPart(row, ground)
 	end
 	scenery = Instance.new("Model")
 	scenery.Name = "Cenario"
@@ -581,6 +665,9 @@ local function paintWindows(root, on)
 	end
 end
 
+-- (em bloco "do" por causa do limite de 200 variáveis locais do Luau)
+local unloadChunk, streamGround, streamChunks
+do
 local function loadChunk(key)
 	local props = Instance.new("Model")
 	props.Name = key
@@ -619,7 +706,7 @@ local function loadChunk(key)
 	loaded[key] = { props, places, small }
 end
 
-local function unloadChunk(key)
+unloadChunk = function(key)
 	local pair = loaded[key]
 	if not pair then return end
 	if key == "0_0" then cityLabel = nil end
@@ -633,6 +720,10 @@ local function unloadChunk(key)
 	loaded[key] = nil
 end
 
+-- As manchas do chão têm o próprio carregamento, com mais folga: um disco grande
+-- aparece antes de o centro dele entrar na tela
+local GROUND_MARGIN = 170
+
 -- Retângulo de blocos que a câmera enxerga (ela olha para -Z)
 local function visibleRange(margin)
 	local cam = Workspace.CurrentCamera
@@ -643,7 +734,36 @@ local function visibleRange(margin)
 		math.floor((target.Z - dist * 0.9 - margin) / size), math.floor((target.Z + dist * 0.55 + margin) / size)
 end
 
-local function streamChunks(budget)
+streamGround = function(budget)
+	local x0, x1, z0, z1 = visibleRange(GROUND_MARGIN)
+	local made = 0
+	for cx = x0, x1 do
+		for cz = z0, z1 do
+			local key = cx .. "_" .. cz
+			local rows = DATA.groundChunks[key]
+			if rows and not loadedGround[key] and made < budget then
+				local folder = Instance.new("Folder")
+				folder.Name = key
+				for _, row in ipairs(rows) do
+					makeGroundPart(row, folder)
+				end
+				folder.Parent = groundFolder
+				loadedGround[key] = { folder, cx, cz }
+				made += 1
+			end
+		end
+	end
+	local ux0, ux1, uz0, uz1 = visibleRange(GROUND_MARGIN + DATA.chunk)
+	for key, entry in pairs(loadedGround) do
+		local cx, cz = entry[2], entry[3]
+		if cx < ux0 or cx > ux1 or cz < uz0 or cz > uz1 then
+			entry[1]:Destroy()
+			loadedGround[key] = nil
+		end
+	end
+end
+
+streamChunks = function(budget)
 	local x0, x1, z0, z1 = visibleRange(50)
 	local wanted = {}
 	local centerX, centerZ = target.X / DATA.chunk - 0.5, target.Z / DATA.chunk - 0.5
@@ -670,6 +790,7 @@ local function streamChunks(budget)
 		end
 	end
 	for _, key in ipairs(drop) do unloadChunk(key) end
+end
 end
 
 -- ---------------------------------------------------------------- Interface
@@ -1308,6 +1429,7 @@ cCoords = label(header, UDim2.fromOffset(10, 22), UDim2.fromOffset(96, 36), 11, 
 cCoords.TextXAlignment = Enum.TextXAlignment.Left
 cCoords.TextWrapped = true
 cAvatarBtn = makeStyledBtn(header, "", UDim2.new(0.5, -30, 0, 10), UDim2.fromOffset(60, 60), Color3.fromRGB(241, 236, 222), ESPRESSO, ESPRESSO)
+do
 -- Lupa no canto do retrato: abre o Perfil do Governador
 local lupa = dot(cAvatarBtn, UDim2.fromOffset(20, 20), UDim2.new(1, -21, 1, -21), ESPRESSO, 10)
 lupa.ZIndex = 5
@@ -1317,6 +1439,7 @@ outline(lente, CREAM, 1.5)
 local cabo = dot(lupa, UDim2.fromOffset(6, 2), UDim2.fromOffset(11, 13), CREAM, 1)
 cabo.Rotation = 45
 cabo.ZIndex = 6
+end
 cLikeBtn = Instance.new("TextButton")
 cLikeBtn.AnchorPoint = Vector2.new(1, 0)
 cLikeBtn.Position = UDim2.new(1, -10, 0, 22)
@@ -1340,13 +1463,17 @@ badge.AnchorPoint = Vector2.new(0.5, 0)
 badge.AutomaticSize = Enum.AutomaticSize.X
 badge.BackgroundTransparency = 0
 corner(badge, 6)
+do
 local badgePad = Instance.new("UIPadding")
 badgePad.PaddingLeft = UDim.new(0, 8)
 badgePad.PaddingRight = UDim.new(0, 8)
 badgePad.Parent = badge
+end
 local badgeLine = outline(badge, Color3.new(1, 1, 1))
 
 -- Tabela Poder / Aliança / Saque / Sua força
+local rows = {}
+do
 local tableWrap = section(4, 0)
 tableWrap.AutomaticSize = Enum.AutomaticSize.Y
 local tablePad = Instance.new("UIPadding")
@@ -1365,7 +1492,6 @@ local tblList = Instance.new("UIListLayout")
 tblList.SortOrder = Enum.SortOrder.LayoutOrder
 tblList.Parent = tbl
 
-local rows = {}
 for i, name in ipairs({ "Poder", "Aliança", "Saque", "Sua força" }) do
 	local row = Instance.new("Frame")
 	row.LayoutOrder = i
@@ -1383,6 +1509,7 @@ for i, name in ipairs({ "Poder", "Aliança", "Saque", "Sua força" }) do
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	value.TextTruncate = Enum.TextTruncate.AtEnd
 	rows[i] = { frame = row, value = value }
+end
 end
 
 local titleWrap = section(5, 22)
@@ -2582,6 +2709,7 @@ local function step(dt)
 
 	-- O Castelo subiu de faixa: refaz o bloco do seu reino
 	if loaded["0_0"] and builtTier ~= cityTier() then unloadChunk("0_0") end
+	streamGround(6)
 	streamChunks(2)
 	stepTeams()
 
@@ -2618,6 +2746,7 @@ entrarNoMundo = function(ponto)
 	dist = ponto and ponto.dist or START_DIST
 	goalDist = dist
 	worldFolder.Parent = Workspace
+	streamGround(1000)
 	streamChunks(64)
 	requestSync:FireServer()
 	refreshButtons()
@@ -2633,8 +2762,54 @@ sairDoMundo = function()
 	refreshButtons()
 end
 
+-- O Mundo abre a partir do Castelo 5; antes disso o botão fica trancado
+local refuseLockedWorld
+do
+	local function worldLocked()
+		return (player:GetAttribute("CasteloNivel") or 1) < DATA.nivelMundo
+	end
+
+	local toastBox = Instance.new("TextLabel")
+	toastBox.AnchorPoint = Vector2.new(1, 1)
+	toastBox.Position = UDim2.new(1, -12, 1, -72)
+	toastBox.Size = UDim2.fromOffset(240, 46)
+	toastBox.BackgroundColor3 = PARCHMENT
+	toastBox.BorderSizePixel = 0
+	toastBox.TextColor3 = Color3.fromRGB(58, 49, 36)
+	toastBox.Font = Enum.Font.GothamBold
+	toastBox.TextSize = 12
+	toastBox.TextWrapped = true
+	toastBox.Visible = false
+	toastBox.Parent = gui
+	corner(toastBox, 10)
+	border(toastBox)
+
+	local function paintOpenBtn()
+		local locked = worldLocked()
+		openBtn.Text = locked and ("Mundo\\nCastelo Nv " .. DATA.nivelMundo) or "Mundo"
+		openBtn.TextSize = locked and 13 or 15
+		openBtn.BackgroundColor3 = locked and Color3.fromRGB(172, 165, 148) or TAN
+		if not locked then toastBox.Visible = false end
+	end
+	player:GetAttributeChangedSignal("CasteloNivel"):Connect(paintOpenBtn)
+	paintOpenBtn()
+
+	local shown = 0
+	refuseLockedWorld = function()
+		if not worldLocked() then return false end
+		shown += 1
+		local id = shown
+		toastBox.Text = "Evolua o Castelo até o Nv " .. DATA.nivelMundo .. " para abrir o Mundo."
+		toastBox.Visible = true
+		task.delay(3, function()
+			if id == shown then toastBox.Visible = false end
+		end)
+		return true
+	end
+end
+
 local function openWorld()
-	if isOpen then return end
+	if isOpen or refuseLockedWorld() then return end
 	Tela.trocar("Saindo para o Mundo...", function()
 		entrarNoMundo(nil)
 	end)

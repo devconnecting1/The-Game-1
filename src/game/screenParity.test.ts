@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { buildKingshotClientLuau, buildKingshotServerLuau } from './kingshotLuau';
 import { buildGatherServerLuau } from './gatherLuau';
+import { WORLD_UNLOCK_KEEP_LEVEL } from './kingdomState';
+import { buildKingshotClientLuau, buildKingshotServerLuau } from './kingshotLuau';
 import { CASTLE_REC_TEXT, CITY_BONUS_LABELS } from './worldCastleIntel';
-import { buildWorldClientLuau } from './worldLuau';
+import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
 
 /**
  * Telas iguais na web e no Roblox. Quando uma linha entra num painel da web,
@@ -57,6 +59,14 @@ test('nenhum contorno risca as letras', () => {
 
 test('o "Ouro/h" da volta ao jogo usa a mesma produção da web', () => {
   assert.ok(server.includes('local _, goldPerMin = computeResourceRatesPerMinute(pState)'));
+});
+
+test('o Mundo fica trancado até o mesmo nível do Castelo na web e no Roblox', () => {
+  assert.ok(buildWorldDataLuau().includes(`nivelMundo = ${WORLD_UNLOCK_KEEP_LEVEL},`));
+  assert.ok(world.includes('if isOpen or refuseLockedWorld() then return end'));
+  assert.ok(buildGatherServerLuau().includes('< DATA.nivelMundo then'), 'o servidor não confere o nível');
+  const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('if (!worldUnlocked) {'));
 });
 
 test('o cartão de cada reino tem as linhas e os textos da web', () => {

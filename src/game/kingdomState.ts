@@ -109,6 +109,8 @@ export const MAX_BUILDING_LEVEL = 25;
 export const TERRENO_UNLOCK_KEEP_LEVEL = 10;
 export const GLOBAL_AREA_UNLOCK_KEEP_LEVEL = 5;
 export const ALLIANCE_UNLOCK_KEEP_LEVEL = 10;
+/** Mapa do Mundo: abaixo deste nível do Castelo o botão fica trancado, na web e no Roblox. */
+export const WORLD_UNLOCK_KEEP_LEVEL = 5;
 
 /** Automatic passive resource generation period (1 cycle = 60 seconds). */
 export const INCOME_INTERVAL_SECONDS = 60;
@@ -128,6 +130,10 @@ export function isGlobaisUnlocked(state: KingdomState): boolean {
 /** Returns true when the Alliance Hall ("Aliança") is unlocked (Keep Lv 10). */
 export function isAllianceUnlocked(state: KingdomState): boolean {
   return (state.plots.centro?.level ?? 1) >= ALLIANCE_UNLOCK_KEEP_LEVEL;
+}
+
+export function isWorldUnlocked(state: KingdomState): boolean {
+  return (state.plots.centro?.level ?? 1) >= WORLD_UNLOCK_KEEP_LEVEL;
 }
 
 /** Maps level 0 -> 0 (empty), 1..4 -> 1, 5..9 -> 2, 10..14 -> 3, 15..19 -> 4, 20..25 -> 5. */

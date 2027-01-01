@@ -226,6 +226,20 @@ const BOT_GOVERNORS = [
   'Nyxion_703',
   'Aldric55rz',
   'Drakmor_99',
+  'Belmiro_07',
+  'Jurema88sp',
+  'Tonho99rj',
+  'Bonanca_33',
+  'Aurelio_RJ',
+  'Amancio72x',
+  'Iracema_55',
+  'ChicoFerraz1',
+  'Norberto_84',
+  'Zulmira_63',
+  'VeioBento22',
+  'Major_Lisboa',
+  'Araca_Forte9',
+  'Potiguar_41',
 ];
 
 /** Retorna o username fictício do jogador para um lugar do mapa. */

@@ -39,6 +39,7 @@ import {
   WORLD_MIST_START,
   type WorldPart,
   type WorldPlace,
+  type PropInstance,
 } from '../game/worldMapSpec';
 
 import {
@@ -97,6 +98,8 @@ const CAMERA_MIN_DIST = 110;
 const CAMERA_MAX_DIST = 300;
 /** O mapa é dividido em quadrados para a placa de vídeo só desenhar o que aparece. */
 const RENDER_CELL = 256;
+/** Quadrados a até esta distância do centro da câmera ficam montados. */
+const VIEW_RANGE = 520;
 
 /** 75 → "1:15". */
 function clockText(ms: number): string {
@@ -201,7 +204,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   );
   const [activeModal, setActiveModal] = useState<'profile' | 'scout' | 'bonuses' | 'visuals' | null>(null);
   const [social, setSocial] = useState(() => loadWorldSocialPrefs());
-  const [view, setView] = useState({ x: 200, y: 200, region: REGION_NAMES.campo });
+  const [view, setView] = useState({ x: 600, y: 600, region: REGION_NAMES.campo });
 
   useEffect(() => {
     onClockUpdateRef.current = onClockUpdate;
@@ -326,18 +329,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const mistColor = { value: new THREE.Vector3(1, 1, 1) };
     [toonMat, windowMat, fireMat, inkMat].forEach((m) => addEdgeMist(m, mistColor));
 
-    const allParts: WorldPart[] = [
-      ...map.ground,
-      ...map.landmarks.flatMap(placePrefab),
-      ...map.props.flatMap(placePrefab),
-      // O seu reino (lugar 0) fica à parte: muda quando o nível do Castelo sobe
-      ...map.places.slice(1).flatMap((p) => placePrefab(placeInstance(p, 1))),
-    ];
     const buildMeshes = (parts: WorldPart[]): THREE.InstancedMesh[] => {
       const buckets = new Map<string, ScenePartSpec[]>();
       for (const part of parts) {
         const flat = part.name.startsWith('ValleyFloor');
-        // O chão fica fora da grade: é grande e sempre aparece
+        // O chão fica à parte: não faz sombra nem leva contorno
         const cell = flat
           ? 'chao'
           : `${Math.floor(part.position[0] / RENDER_CELL)},${Math.floor(part.position[2] / RENDER_CELL)}`;
@@ -374,7 +370,61 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       scene.add(...built);
       return built;
     };
-    const meshes = buildMeshes(allParts);
+    // Só o que está perto da câmera é montado: o mapa inteiro pesaria demais no celular
+    interface Cell {
+      ground: ScenePartSpec[];
+      props: PropInstance[];
+      places: WorldPlace[];
+    }
+    const cells = new Map<string, Cell>();
+    const cellAt = (x: number, z: number) => {
+      const key = `${Math.floor(x / RENDER_CELL)},${Math.floor(z / RENDER_CELL)}`;
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = { ground: [], props: [], places: [] };
+        cells.set(key, cell);
+      }
+      return cell;
+    };
+    const isBase = (p: ScenePartSpec) => p.name.startsWith('ValleyFloorMundo');
+    for (const part of map.ground) if (!isBase(part)) cellAt(part.position[0], part.position[2]).ground.push(part);
+    for (const prop of map.landmarks) cellAt(prop.x, prop.z).props.push(prop);
+    for (const prop of map.props) cellAt(prop.x, prop.z).props.push(prop);
+    // O seu reino (lugar 0) fica à parte: muda quando o nível do Castelo sobe
+    for (const place of map.places.slice(1)) cellAt(place.x, place.z).places.push(place);
+    const baseMeshes = buildMeshes(map.ground.filter(isBase));
+    const shown = new Map<string, THREE.InstancedMesh[]>();
+    const drop = (list: THREE.InstancedMesh[]) => {
+      scene.remove(...list);
+      list.forEach((m) => m.dispose());
+    };
+    /** Monta os quadrados que faltam (até `budget`) e solta os que ficaram longe. */
+    const streamCells = (x: number, z: number, budget: number) => {
+      const distance = (key: string) => {
+        const [cx, cz] = key.split(',').map(Number);
+        return Math.max(Math.abs((cx + 0.5) * RENDER_CELL - x), Math.abs((cz + 0.5) * RENDER_CELL - z));
+      };
+      const missing = [...cells.keys()]
+        .filter((key) => !shown.has(key) && distance(key) < VIEW_RANGE)
+        .sort((a, b) => distance(a) - distance(b));
+      for (const key of missing.slice(0, budget)) {
+        const cell = cells.get(key)!;
+        shown.set(
+          key,
+          buildMeshes([
+            ...cell.ground,
+            ...cell.props.flatMap(placePrefab),
+            ...cell.places.flatMap((p) => placePrefab(placeInstance(p, 1))),
+          ])
+        );
+      }
+      for (const [key, list] of shown) {
+        if (distance(key) < VIEW_RANGE + RENDER_CELL) continue;
+        drop(list);
+        shown.delete(key);
+      }
+    };
+    streamCells(controls.target.x, controls.target.z, Infinity);
     let cityMeshes: THREE.InstancedMesh[] = [];
     buildCityRef.current = (nextTier: number) => {
       scene.remove(...cityMeshes);
@@ -600,6 +650,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       stepKeys(dt);
       controls.update();
       clampTarget();
+      streamCells(controls.target.x, controls.target.z, 1);
       // A sombra acompanha a câmera em passos, para não tremer
       const sx = Math.round(controls.target.x / 16) * 16;
       const sz = Math.round(controls.target.z / 16) * 16;
@@ -629,7 +680,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       controls.dispose();
       for (const key of [...teams.keys()]) removeTeam(key);
       pathMat.dispose();
-      [...meshes, ...cityMeshes].forEach((m) => m.dispose());
+      [...baseMeshes, ...[...shown.values()].flat(), ...cityMeshes].forEach((m) => m.dispose());
       Object.values(shapes).forEach((g) => g.dispose());
       [toonMat, windowMat, fireMat, inkMat, ramp].forEach((d) => d.dispose());
       renderer.dispose();
