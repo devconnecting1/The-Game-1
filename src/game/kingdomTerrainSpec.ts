@@ -15,6 +15,7 @@ import { findClippingParts } from './overlap';
 import { addPine, PINE_SHAPES, PINE_TONES, type PineShape, type PineTone } from './pineTrees';
 import { addRoadSign, addVillageProps, FARM_FIELDS, villagePropFootprints } from './kingdomVillageProps';
 import { hash2, KPAL, PartBuilder, type RGB, type ScenePartSpec } from './sceneTypes';
+import { PLOT_DEFINITIONS } from './kingdomState';
 
 interface RoadTrim {
   curb: number;
@@ -23,8 +24,8 @@ interface RoadTrim {
 }
 
 const ZERO_TRIM: RoadTrim = { curb: 0, surf: 0, cent: 0 };
-/** Exact edge-to-edge trim matching addPlotFoundation's 0.7-step layers (curb/base/top). */
-const FOUND_JOIN_TRIM: RoadTrim = { curb: 0, surf: -0.7, cent: -1.4 };
+
+export type DoorSide = 'front' | 'back' | 'left' | 'right';
 
 export interface PlotFoundationDef {
   id: string;
@@ -32,45 +33,107 @@ export interface PlotFoundationDef {
   z: number;
   w: number;
   d: number;
-  entranceSide: 'south' | 'north' | 'east' | 'west';
+  /** Para onde o terreno está virado (o `yaw` de `PLOT_DEFINITIONS`). */
+  yaw: number;
+  /** Lado do terreno de onde sai o caminho. */
+  door: DoorSide;
+  /** Ponto no meio de uma rua onde o caminho chega. */
+  road: [number, number];
+  /** Nome das peças do caminho. */
+  path: string;
 }
 
+type Lot = Pick<PlotFoundationDef, 'w' | 'd' | 'door' | 'road' | 'path'>;
+
+const lot = (w: number, d: number, road: [number, number], path: string, door: DoorSide = 'front'): Lot => ({
+  w,
+  d,
+  road,
+  path,
+  door,
+});
+
+/** Tamanho de cada terreno e a rua em que o caminho dele chega. */
+const LOTS: Record<string, Lot> = {
+  centro: lot(25.0, 27.6, [0, 20], 'KeepSpur'),
+  cozinha: lot(17.4, 14.6, [-28, -2], 'KitchenSpur'),
+  casa1: lot(15.6, 12.2, [-1.7, -28], 'Casa1Spur'),
+  casa2: lot(15.6, 12.8, [31, -5], 'Casa2Spur'),
+  moinho: lot(15.6, 12.6, [-44, -46.7], 'MillSpur'),
+  salao: lot(25.6, 18.2, [0, -51], 'HallSpur'),
+  serraria: lot(17.4, 15.0, [47, -45.3], 'SawmillSpur'),
+  fundicao: lot(20.6, 17.2, [58.6, -8], 'SmeltSpur'),
+  quartel: lot(17.0, 14.6, [-52.6, -6], 'BarracksSpur'),
+  casa3: lot(15.6, 13.0, [-50, 30], 'Casa3Spur'),
+  casa4: lot(15.6, 13.0, [-24, 39], 'Casa4Spur'),
+  torre1: lot(11.0, 11.0, [20.4, 50.8], 'TowerSpurS', 'right'),
+  torre2: lot(11.0, 11.0, [-24, 10], 'TowerSpurW', 'back'),
+  torre3: lot(11.0, 11.0, [35, 34], 'TowerSpurE', 'left'),
+  torre4: lot(11.0, 11.0, [-22, -52], 'TowerSpurNW', 'right'),
+  torre5: lot(11.0, 11.0, [22, -52], 'TowerSpurNE', 'left'),
+  terreno1: lot(20.8, 17.6, [4.5, 132], 'OuterSpur'),
+  terreno2: lot(20.8, 17.6, [24.5, 132], 'OuterSpur'),
+  terreno3: lot(20.8, 17.6, [16.5, 132], 'OuterSpur'),
+  terreno4: lot(20.8, 17.6, [83, 132], 'OuterSpur'),
+  terreno5: lot(20.8, 17.6, [104, 132], 'OuterSpur'),
+  terreno6: lot(20.8, 17.6, [91, 132], 'OuterSpur'),
+  placar: lot(20.0, 17.6, [-93.5, 132], 'GlobaisSpur'),
+  alianca: lot(22.0, 17.6, [-56.5, 132], 'GlobaisSpur'),
+};
+
 /**
- * Single source of truth for stepped stone foundation courtyards under ALL 22 plots
+ * Single source of truth for stepped stone foundation courtyards under ALL plots
  * (matches KeepPlaza y = 0.05..0.11..0.17..0.20 layer stack & road curb width 0.7).
  */
-export const PLOT_FOUNDATIONS: PlotFoundationDef[] = [
-  { id: 'centro', x: 0, z: 0, w: 25.0, d: 27.6, entranceSide: 'south' },
-  { id: 'cozinha', x: -36, z: -19, w: 17.4, d: 14.6, entranceSide: 'south' },
-  { id: 'casa1', x: 10, z: -38, w: 15.6, d: 12.2, entranceSide: 'south' },
-  { id: 'casa2', x: 40, z: -22, w: 15.6, d: 12.8, entranceSide: 'south' },
-  { id: 'moinho', x: -56, z: -62, w: 15.6, d: 12.6, entranceSide: 'south' },
-  { id: 'salao', x: 0, z: -68, w: 25.6, d: 18.2, entranceSide: 'south' },
-  { id: 'serraria', x: 54, z: -66, w: 17.4, d: 15.0, entranceSide: 'south' },
-  { id: 'fundicao', x: 80, z: -30, w: 20.6, d: 17.2, entranceSide: 'south' },
-  { id: 'quartel', x: -68, z: -20, w: 17.0, d: 14.6, entranceSide: 'south' },
-  { id: 'casa3', x: -62, z: 22, w: 15.6, d: 13.0, entranceSide: 'south' },
-  { id: 'casa4', x: -40, z: 52, w: 15.6, d: 13.0, entranceSide: 'north' },
-  { id: 'torre1', x: 6, z: 54, w: 11.0, d: 11.0, entranceSide: 'east' },
-  { id: 'torre2', x: -32, z: 22, w: 11.0, d: 11.0, entranceSide: 'north' },
-  { id: 'torre3', x: 44, z: 28, w: 11.0, d: 11.0, entranceSide: 'west' },
-  { id: 'torre4', x: -28, z: -68, w: 11.0, d: 11.0, entranceSide: 'south' },
-  { id: 'torre5', x: 28, z: -68, w: 11.0, d: 11.0, entranceSide: 'south' },
-  { id: 'terreno1', x: 2, z: 118, w: 20.8, d: 17.6, entranceSide: 'south' },
-  { id: 'terreno2', x: 26, z: 118, w: 20.8, d: 17.6, entranceSide: 'south' },
-  { id: 'terreno3', x: 14, z: 148, w: 20.8, d: 17.6, entranceSide: 'north' },
-  { id: 'terreno4', x: 82, z: 118, w: 20.8, d: 17.6, entranceSide: 'south' },
-  { id: 'terreno5', x: 106, z: 118, w: 20.8, d: 17.6, entranceSide: 'south' },
-  { id: 'terreno6', x: 94, z: 148, w: 20.8, d: 17.6, entranceSide: 'north' },
-  { id: 'placar', x: -96, z: 118, w: 20.0, d: 17.6, entranceSide: 'south' },
-  { id: 'alianca', x: -54, z: 118, w: 22.0, d: 17.6, entranceSide: 'south' },
-];
+export const PLOT_FOUNDATIONS: PlotFoundationDef[] = PLOT_DEFINITIONS.map((def) => ({
+  id: def.id,
+  x: def.x,
+  z: def.z,
+  yaw: def.yaw ?? 0,
+  ...LOTS[def.id],
+}));
+
+/** Meio da borda de onde o caminho sai e o rumo para fora dela. */
+export function plotDoor(f: PlotFoundationDef): { at: [number, number]; out: [number, number] } {
+  const turn = { front: 0, right: Math.PI / 2, back: Math.PI, left: -Math.PI / 2 }[f.door];
+  const out: [number, number] = [Math.sin(f.yaw + turn), Math.cos(f.yaw + turn)];
+  const half = (f.door === 'front' || f.door === 'back' ? f.d : f.w) / 2;
+  return { at: [f.x + out[0] * half, f.z + out[1] * half], out };
+}
+
+/** A avenida é larga; os caminhos que saem dela também. */
+export const plotPathWidth = (f: PlotFoundationDef): number =>
+  f.path === 'OuterSpur' || f.path === 'GlobaisSpur' ? 3.8 : 2.8;
+
+/**
+ * Traçado do caminho: sai reto da porta e faz uma curva suave até a rua. Os dois primeiros
+ * pontos são o trecho reto; o último fica no meio da rua.
+ */
+export function plotPathPoints(f: PlotFoundationDef): Array<[number, number]> {
+  const { at, out } = plotDoor(f);
+  const end = f.road;
+  // O trecho reto é maior que o raio da junta redonda, para ela não subir no terreno
+  const stub = Math.min(plotPathWidth(f) / 2 + 0.75, Math.hypot(end[0] - at[0], end[1] - at[1]) * 0.6);
+  const start: [number, number] = [at[0] + out[0] * stub, at[1] + out[1] * stub];
+  const reach = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const pull: [number, number] = [start[0] + out[0] * reach * 0.45, start[1] + out[1] * reach * 0.45];
+  const steps = Math.max(1, Math.min(5, Math.round(reach / 3)));
+  const points: Array<[number, number]> = [at, start];
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const [a, b, c] = [(1 - t) * (1 - t), 2 * (1 - t) * t, t * t];
+    points.push([
+      a * start[0] + b * pull[0] + c * end[0],
+      a * start[1] + b * pull[1] + c * end[1],
+    ]);
+  }
+  return points;
+}
 
 function addPlotFoundation(b: PartBuilder, f: PlotFoundationDef): void {
   if (f.id === 'centro') return; // emitted explicitly as KeepPlaza with 1.0 step framing
-  b.boxOn(`${f.id}FoundCurb`, f.x, 0.05, f.z, f.w, 0.06, f.d, KPAL.pathMid, 'smoothPlastic', {
-    canCollide: false,
-  });
+  const turned = { canCollide: false, ...(f.yaw ? { rotation: [0, f.yaw, 0] as [number, number, number] } : {}) };
+  b.boxOn(`${f.id}FoundCurb`, f.x, 0.05, f.z, f.w, 0.06, f.d, KPAL.pathMid, 'smoothPlastic', turned);
   b.boxOn(
     `${f.id}FoundBase`,
     f.x,
@@ -81,7 +144,7 @@ function addPlotFoundation(b: PartBuilder, f: PlotFoundationDef): void {
     f.d - 1.4,
     KPAL.apronDark,
     'smoothPlastic',
-    { canCollide: false }
+    turned
   );
   b.boxOn(
     `${f.id}FoundTop`,
@@ -93,7 +156,7 @@ function addPlotFoundation(b: PartBuilder, f: PlotFoundationDef): void {
     f.d - 2.8,
     KPAL.apronStone,
     'smoothPlastic',
-    { canCollide: false }
+    turned
   );
 }
 
@@ -310,6 +373,35 @@ function addRoadPolyline(
     const avgYaw = -(a1 + a2) / 2;
     addSingleRoadCap(b, name, vx, vz, width, avgYaw, 0.006);
   }
+}
+
+/**
+ * Caminho da porta até a rua. O trecho reto começa na borda do terreno e cada camada entra o
+ * mesmo passo das camadas dele (0,7), para não brigar de face; o resto é a curva.
+ */
+function addDoorPath(b: PartBuilder, f: PlotFoundationDef): void {
+  const width = plotPathWidth(f);
+  const [at, start, ...curve] = plotPathPoints(f);
+  const dx = start[0] - at[0];
+  const dz = start[1] - at[1];
+  const len = Math.hypot(dx, dz);
+  const ux = dx / len;
+  const uz = dz / len;
+  const yaw = -Math.atan2(uz, ux);
+  const h = halfSizes(width);
+  const layer = (suffix: string, y: number, height: number, w: number, color: RGB, inward: number) => {
+    const total = len + inward;
+    const mid = (len - inward) / 2;
+    b.boxOn(`${f.path}${suffix}`, at[0] + ux * mid, y, at[1] + uz * mid, total, height, w, color, 'smoothPlastic', {
+      rotation: [0, yaw, 0],
+      canCollide: false,
+    });
+  };
+  layer('Curb', 0.05, 0.055, h.curb * 2, KPAL.pathMid, 0);
+  layer('Surface', 0.11, 0.055, h.surf * 2, KPAL.pathBase, 0.7);
+  layer('Center', 0.17, 0.026, h.cent * 2, KPAL.pathLight, 1.4);
+  addSingleRoadCap(b, f.path, start[0], start[1], width, yaw, 0.006);
+  addRoadPolyline(b, [start, ...curve], width, f.path);
 }
 
 /** Arbusto em blocos, com flores pequenas opcionais. */
@@ -1030,45 +1122,9 @@ export function buildKingdomTerrain(b: PartBuilder): void {
   addRoadPolyline(b, [[20, 0], [30, -5], [40, -5], [58, -8]], lane, 'EastLane');
   addRoadPolyline(b, [[-14, 14], [-24, 10], [-32, 10], [-52, 12]], lane, 'SWLane');
   addRoadPolyline(b, [[14, 14], [26, 26], [34, 28], [36, 40]], lane, 'SELane');
-  addRoadPolyline(b, [[-56, -50], [-48, -44]], lane, 'MillLane');
-  addRoadPolyline(b, [[54, -48], [52, -42]], lane, 'SawLane');
-  addRoadPolyline(b, [[80, -12], [70, -8], [58, -8]], lane, 'SmeltLane');
-  addRoadPolyline(b, [[-68, -6], [-60, -5], [-52.6, -6]], lane, 'BarracksLane');
-  addRoadPolyline(b, [[-62, 34], [-56, 34], [-50, 30]], lane, 'Casa3Lane');
-  addRoadPolyline(b, [[16, 54], [20.4, 50.8]], lane, 'TowerLaneS');
 
-  // Ramais retos que encostam na entrada de cada terreno
-  const spurW = 2.8;
-  const spur = (x1: number, z1: number, x2: number, z2: number, name: string) =>
-    addAxisRoad(b, x1, z1, x2, z2, spurW, name);
-  spur(0, 13.8, 0, 20, 'KeepSpur');
-  spur(10, -31.9, 10, -18, 'Casa1Spur');
-  spur(-36, -11.7, -36, -3, 'KitchenSpur');
-  spur(40, -15.6, 40, -5, 'Casa2Spur');
-  spur(-56, -55.7, -56, -50, 'MillSpur');
-  spur(0, -58.9, 0, -51, 'HallSpur');
-  spur(54, -58.5, 54, -48, 'SawmillSpur');
-  spur(80, -21.4, 80, -12, 'SmeltSpur');
-  spur(-68, -12.7, -68, -6, 'BarracksSpur');
-  spur(-62, 28.5, -62, 34, 'Casa3Spur');
-  spur(-40, 45.5, -40, 39, 'Casa4Spur');
-  spur(11.5, 54, 16, 54, 'TowerSpurS');
-  spur(-32, 16.5, -32, 10, 'TowerSpurW');
-  spur(38.5, 28, 34, 28, 'TowerSpurE');
-  spur(-28, -62.5, -28, -52, 'TowerSpurNW');
-  spur(28, -62.5, 28, -51, 'TowerSpurNE');
-
-  // Onde o ramal reto encontra a ligação curva faltava a junta: a estrada parecia cortada
-  for (const [name, jx, jz] of [
-    ['MillLane', -56, -50],
-    ['SawLane', 54, -48],
-    ['SmeltLane', 80, -12],
-    ['BarracksLane', -68, -6],
-    ['Casa3Lane', -62, 34],
-    ['TowerLaneS', 16, 54],
-  ] as Array<[string, number, number]>) {
-    addSingleRoadCap(b, name, jx, jz, lane, 0, 0.008);
-  }
+  // Um caminho da porta de cada construção até a rua dela
+  for (const f of PLOT_FOUNDATIONS) addDoorPath(b, f);
 
   // Estrada real: sai do anel, passa pelo portão e chega à avenida do Terreno
   const outerW = 5.2;
@@ -1096,29 +1152,6 @@ export function buildKingdomTerrain(b: PartBuilder): void {
     layer('Surface', 0.11, 0.06, 9.3, 9.6, KPAL.pathBase);
     layer('Center', 0.17, 0.03, 8.4, 6.2, KPAL.pathLight);
     addRoadSign(b, end + dir * 6.6, 125.4, -dir * 0.5);
-  }
-
-  // 6 crisp flush T-junction spurs connecting straight from OuterAve directly into each Terreno plot foundation entrance
-  for (const [sx, endZ] of [
-    [2, 126.8], // terreno1 (yaw=0 -> south entrance at z=126.8)
-    [26, 126.8], // terreno2 (yaw=0 -> south entrance at z=126.8)
-    [14, 139.2], // terreno3 (yaw=π -> north entrance at z=139.2)
-    [82, 126.8], // terreno4 (yaw=0 -> south entrance at z=126.8)
-    [106, 126.8], // terreno5 (yaw=0 -> south entrance at z=126.8)
-    [94, 139.2], // terreno6 (yaw=π -> north entrance at z=139.2)
-  ]) {
-    addAxisRoad(b, sx, 132, sx, endZ, 3.8, 'OuterSpur', {
-      startTrim: outerH,
-      endTrim: FOUND_JOIN_TRIM,
-    });
-  }
-
-  // 2 flush T-junction spurs connecting straight from OuterAve north into Globais landmarks (placar & alianca)
-  for (const sx of [-96, -54]) {
-    addAxisRoad(b, sx, 132, sx, 126.8, 3.8, 'GlobaisSpur', {
-      startTrim: outerH,
-      endTrim: FOUND_JOIN_TRIM,
-    });
   }
 
   // === MOUNTAIN AMPHITHEATER DEFINITIONS (shared with nature placement to guarantee ZERO clipping!) ===

@@ -868,7 +868,7 @@ test('Roblox and Web cutaway interior modals share real 3D furniture previews wi
   }
 
   assert.ok(
-    clientSrc.includes('Vector3.new(def.x, 1.5, def.z + 6.5)'),
+    clientSrc.includes('turn * Vector3.new(0, 1.5, 6.5)'),
     'openPlotModalLocal must focus cutaway interiors steeply overhead above the docked bottom modal',
   );
   assert.ok(

@@ -336,29 +336,29 @@ local TROOP_STATS = {
 
 local PLOT_DEFS = {
 	centro   = { label = "Centro da Vila",       kind = "keep",      x = 0,   z = 0,   cost = 0,   food = 0,  power = 900, maxLv = 25, startLv = 1, prodFood = 12, prodGold = 45 },
-	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  power = 260, maxLv = 25, startLv = 1, prodFood = 38, prodGold = 10 },
-	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18 },
-	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18 },
-	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, prodFood = 65, prodGold = 15 },
+	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  power = 260, maxLv = 25, startLv = 1, prodFood = 38, prodGold = 10, yaw = 0.42 },
+	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18, yaw = -0.5 },
+	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18, yaw = -0.38 },
+	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, prodFood = 65, prodGold = 15, yaw = 0.55 },
 	salao    = { label = "Salão Real",           kind = "greathall", x = 0,   z = -68, cost = 320, food = 80, power = 780, maxLv = 25, startLv = 0, prodFood = 10, prodGold = 45 },
-	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, power = 460, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 78 },
-	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, power = 680, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 92 },
-	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, power = 820, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 20 },
-	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -62, z = 22,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24 },
-	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24 },
-	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 1, towerType = "arrow", prodFood = 0, prodGold = 0 },
-	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre3   = { label = "Torre Leste",          kind = "tower",     x = 44,  z = 28,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15 },
-	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92 },
-	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78 },
-	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78 },
-	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15 },
-	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92 },
-	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 1, zone = "globais", prodFood = 0, prodGold = 0 },
-	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 0, zone = "globais", prodFood = 0, prodGold = 0 },
+	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, power = 460, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 78, yaw = -0.45 },
+	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, power = 680, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 92, yaw = -0.55 },
+	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, power = 820, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 20, yaw = 0.5 },
+	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -66, z = 22,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24, yaw = 0.95 },
+	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24, yaw = 1.85 },
+	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 1, towerType = "arrow", prodFood = 0, prodGold = 0, yaw = 0.2 },
+	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = -0.7 },
+	torre3   = { label = "Torre Leste",          kind = "tower",     x = 42.8,  z = 28,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = 0.08 },
+	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = -0.9 },
+	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = 0.9 },
+	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15, yaw = 0.14 },
+	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92, yaw = -0.1 },
+	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78, yaw = 3.02 },
+	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78, yaw = 0.08 },
+	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15, yaw = -0.16 },
+	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92, yaw = 3.28 },
+	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 1, zone = "globais", prodFood = 0, prodGold = 0, yaw = 0.14 },
+	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 0, zone = "globais", prodFood = 0, prodGold = 0, yaw = -0.12 },
 }
 
 local INTERIOR_FURNITURE = {
@@ -2173,29 +2173,29 @@ local RESOURCE_STATS = {
 
 local PLOT_DEFS = {
 	centro   = { label = "Centro da Vila",       kind = "keep",      x = 0,   z = 0,   cost = 0,   food = 0,  maxLv = 25 },
-	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  maxLv = 25 },
-	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, maxLv = 25 },
-	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, maxLv = 25 },
-	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, maxLv = 25 },
+	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  maxLv = 25, yaw = 0.42 },
+	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, maxLv = 25, yaw = -0.5 },
+	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, maxLv = 25, yaw = -0.38 },
+	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, maxLv = 25, yaw = 0.55 },
 	salao    = { label = "Salão Real",           kind = "greathall", x = 0,   z = -68, cost = 320, food = 80, maxLv = 25 },
-	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, maxLv = 25 },
-	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, maxLv = 25 },
-	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, maxLv = 25 },
-	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -62, z = 22,  cost = 130, food = 40, maxLv = 25 },
-	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, maxLv = 25, yaw = math.pi },
-	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, maxLv = 25 },
-	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, maxLv = 25 },
-	torre3   = { label = "Torre Leste",          kind = "tower",     x = 44,  z = 28,  cost = 120, food = 40, maxLv = 25 },
-	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, maxLv = 25 },
-	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, maxLv = 25 },
-	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = math.pi },
-	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = math.pi },
-	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais" },
-	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais" },
+	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, maxLv = 25, yaw = -0.45 },
+	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, maxLv = 25, yaw = -0.55 },
+	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, maxLv = 25, yaw = 0.5 },
+	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -66, z = 22,  cost = 130, food = 40, maxLv = 25, yaw = 0.95 },
+	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, maxLv = 25, yaw = 1.85 },
+	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, maxLv = 25, yaw = 0.2 },
+	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, maxLv = 25, yaw = -0.7 },
+	torre3   = { label = "Torre Leste",          kind = "tower",     x = 42.8,  z = 28,  cost = 120, food = 40, maxLv = 25, yaw = 0.08 },
+	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, maxLv = 25, yaw = -0.9 },
+	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, maxLv = 25, yaw = 0.9 },
+	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 0.14 },
+	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = -0.1 },
+	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 3.02 },
+	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 0.08 },
+	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = -0.16 },
+	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 3.28 },
+	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais", yaw = 0.14 },
+	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais", yaw = -0.12 },
 }
 
 local function getUpgradeCost(def, currentLv, st)
@@ -4365,7 +4365,9 @@ do
 				table.insert(filtered, row)
 			end
 		end
-		return renderComicPreviewFromRows(filtered, parent, pos, size, zIndex)
+		-- A peça vem girada como está na vila; a câmera da miniatura gira junto
+		local def = PLOT_DEFS[string.match(prefabKey, "^[^:]+")]
+		return renderComicPreviewFromRows(filtered, parent, pos, size, zIndex, { yaw = -0.62 - (def and def.yaw or 0) })
 	end
 
 	local furnCacheStore = Instance.new("Frame")
@@ -4434,7 +4436,8 @@ do
 			wrapName = "FurnPreview_" .. tostring(furnId),
 			isFurniture = true,
 			isDimmed = isDimmed,
-			yaw = ang.yaw,
+			-- O prefab vem girado como na vila: a câmera gira junto e o móvel aparece de frente
+			yaw = ang.yaw - ((PLOT_DEFS[canonicalPlot] or {}).yaw or 0),
 			pitch = ang.pitch,
 		})
 		furnPreviewCache[cacheKey] = holder
@@ -7683,15 +7686,15 @@ function openPlotModalLocal(plotId, sobATela, peloToque)
 		currentZone = "base"
 		local isBehindCastle = (def.z < -10 and math.abs(def.x) < 28)
 		local flank = isBehindCastle and ((def.x >= 0 and 1 or -1) * 14) or -9
+		-- A câmera gira junto com o prédio, para continuar olhando para a frente aberta dele
+		local turn = CFrame.new(def.x, 0, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
 		if def.kind == "barracks" then
 			-- O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta
-			-- Acompanha o giro do prédio, para olhar sempre pela frente aberta
-			local turned = CFrame.new(def.x, 0, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
-			setCameraGoal(turned * Vector3.new(-3, 36, 23), turned * Vector3.new(0, 1.5, 3))
+			setCameraGoal(turn * Vector3.new(-3, 36, 23), turn * Vector3.new(0, 1.5, 3))
 		else
 			setCameraGoal(
-				Vector3.new(def.x + flank, isBehindCastle and 40 or 32, def.z + 24),
-				Vector3.new(def.x, 1.5, def.z + 6.5)
+				turn * Vector3.new(flank, isBehindCastle and 40 or 32, 24),
+				turn * Vector3.new(0, 1.5, 6.5)
 			)
 		end
 	elseif def.kind == "tower" then
@@ -7726,7 +7729,7 @@ for id, def in pairs(PLOT_DEFS) do
 	local hit = Instance.new("Part")
 	hit.Name = "Hit_" .. id
 	hit.Size = def.kind == "tower" and Vector3.new(13, 14, 13) or (def.kind == "barracks" and Vector3.new(23, 21, 19) or Vector3.new(18, 14, 16))
-	hit.Position = Vector3.new(def.x, def.kind == "barracks" and 10 or 7, def.z)
+	hit.CFrame = CFrame.new(def.x, def.kind == "barracks" and 10 or 7, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
 	hit.Anchored = true
 	hit.CanCollide = false
 	hit.CanTouch = false

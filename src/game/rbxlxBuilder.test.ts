@@ -27,7 +27,8 @@ import {
   upgradePlot,
 } from './kingdomState';
 import { addSawmill, addSmelter, addWindmill } from './kingdomBuildingsSpec';
-import { PLOT_FOUNDATIONS } from './kingdomTerrainSpec';
+import { asColumn, solidsOverlap, toSolid } from './overlap';
+import { PLOT_FOUNDATIONS, plotDoor } from './kingdomTerrainSpec';
 import { buildKingshotRbxlx } from './rbxlxBuilder';
 import { buildKingdomSceneSpec, getPlotFocusCamera } from './sceneSpec';
 import { PartBuilder, type ScenePartSpec } from './sceneTypes';
@@ -381,24 +382,6 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
     }
   }
 
-  // Building entrance orientations match road connections
-  const byId = new Map(PLOT_DEFINITIONS.map((d) => [d.id, d]));
-  assert.equal(byId.get('casa4')?.yaw, Math.PI, 'Casa Sul must face North toward SWLoop');
-  for (const id of [
-    'casa1',
-    'casa2',
-    'casa3',
-    'cozinha',
-    'moinho',
-    'serraria',
-    'fundicao',
-    'quartel',
-    'torre2',
-    'torre3',
-  ]) {
-    assert.equal(byId.get(id)?.yaw ?? 0, 0, `${id} should be axis-aligned (yaw = 0)`);
-  }
-
   // Focus camera clearance: NO plot focus camera may ever sit inside the Castle volume!
   for (const def of PLOT_DEFINITIONS) {
     const cam = getPlotFocusCamera(def.id, def.x, def.z, def.kind);
@@ -648,6 +631,9 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
     return { ox, oy, oz };
   };
 
+  // Entre construções, cenário e ruas há peças giradas: compare o contorno real, não a caixa
+  const touches = (a: Box, b: Box) => (solidsOverlap(toSolid(a.p), toSolid(b.p)) ? overlap(a, b) : null);
+
   for (const lv of [1, 5, 10, 15, 25]) {
     for (const [label, fn] of [
       ['Moinho de Trigo', (b: PartBuilder) => addWindmill(b, 0, 0, lv)],
@@ -707,7 +693,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
   for (let i = 0; i < plotBoxes.length; i++) {
     for (let j = i + 1; j < plotBoxes.length; j++) {
       if (plotBoxes[i].p.plotId === plotBoxes[j].p.plotId) continue;
-      const ov = overlap(plotBoxes[i], plotBoxes[j]);
+      const ov = touches(plotBoxes[i], plotBoxes[j]);
       assert.equal(
         ov,
         null,
@@ -717,7 +703,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
   }
   for (const pb of plotBoxes) {
     for (const ep of envProps) {
-      const ov = overlap(pb, ep);
+      const ov = touches(pb, ep);
       assert.ok(
         !ov || ov.oy <= 0.04,
         `Prop overlap: ${pb.p.plotId}:${pb.p.name} <-> ${ep.p.name}@${ep.p.position[0]},${ep.p.position[2]}`
@@ -728,7 +714,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
     if (ep.p.position[1] - ep.p.size[1] / 2 > 0.35) continue;
     for (const r of roads) {
       assert.equal(
-        overlap(ep, r),
+        touches(ep, r),
         null,
         `Prop on road: ${ep.p.name}@${ep.p.position[0]},${ep.p.position[2]} <-> ${r.p.name}`
       );
@@ -898,18 +884,15 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
       for (let j = i + 1; j < allT.length; j++) {
         const a = allT[i];
         const b = allT[j];
-        const ox =
-          Math.min(a.position[0] + a.size[0] / 2, b.position[0] + b.size[0] / 2) -
-          Math.max(a.position[0] - a.size[0] / 2, b.position[0] - b.size[0] / 2);
+        // Mesma cor na mesma altura não pisca: é assim que os trechos de um caminho se emendam
+        if (a.color.join() === b.color.join()) continue;
         const oy =
           Math.min(a.position[1] + a.size[1] / 2, b.position[1] + b.size[1] / 2) -
           Math.max(a.position[1] - a.size[1] / 2, b.position[1] - b.size[1] / 2);
-        const oz =
-          Math.min(a.position[2] + a.size[2] / 2, b.position[2] + b.size[2] / 2) -
-          Math.max(a.position[2] - a.size[2] / 2, b.position[2] - b.size[2] / 2);
+        if (oy <= 0.005) continue;
         assert.ok(
-          !(ox > 0.05 && oy > 0.005 && oz > 0.05),
-          `Terreno road/pad overlap: ${a.name} <-> ${b.name} (${ox.toFixed(2)}x${oy.toFixed(3)}x${oz.toFixed(2)})`
+          !solidsOverlap(toSolid(asColumn(a)), toSolid(asColumn(b))),
+          `Terreno road/pad overlap: ${a.name} <-> ${b.name} (altura ${oy.toFixed(3)})`
         );
       }
     }
@@ -977,37 +960,22 @@ test('All 24 plots have stepped stone foundations connected flush to entrance ro
       assert.equal(pf.x, def.x, `${def.id} foundation x mismatch`);
       assert.equal(pf.z, def.z, `${def.id} foundation z mismatch`);
 
-      // Non-tower plots with yaw=0 face south (+Z); yaw=π face north (-Z)
-      if (def.kind !== 'tower') {
-        const expectedSide = Math.abs(def.yaw ?? 0) > 2 ? 'north' : 'south';
-        assert.equal(pf.entranceSide, expectedSide, `${def.id} entranceSide must match yaw`);
-      }
-
-      // Entrance road curb must meet the foundation entrance edge flush (gap <= 0.05)
-      let ex = pf.x;
-      let ez = pf.z;
-      if (pf.entranceSide === 'south') ez += pf.d / 2;
-      if (pf.entranceSide === 'north') ez -= pf.d / 2;
-      if (pf.entranceSide === 'east') ex += pf.w / 2;
-      if (pf.entranceSide === 'west') ex -= pf.w / 2;
-
-      let bestDist = Infinity;
-      for (const r of roadCurbs) {
-        const ry = Math.abs(r.rotation?.[1] ?? 0);
-        if (ry > 0.01 && Math.abs(ry - Math.PI / 2) > 0.01) continue;
-        const rMinX = r.position[0] - r.size[0] / 2;
-        const rMaxX = r.position[0] + r.size[0] / 2;
-        const rMinZ = r.position[2] - r.size[2] / 2;
-        const rMaxZ = r.position[2] + r.size[2] / 2;
-        const dx = Math.max(0, ex - rMaxX, rMinX - ex);
-        const dz = Math.max(0, ez - rMaxZ, rMinZ - ez);
-        const dist = Math.hypot(dx, dz);
-        if (dist < bestDist) bestDist = dist;
-      }
-      assert.ok(
-        bestDist <= 0.05,
-        `${stage} ${pf.id} (${pf.entranceSide}) entrance road gap=${bestDist.toFixed(3)} exceeds 0.05`
-      );
+      // O caminho começa encostado na borda do terreno, na porta
+      const door = plotDoor(pf).at;
+      const starts = roadCurbs
+        .filter((r) => r.name.startsWith(`${pf.path}Curb`))
+        .map((r) => {
+          const a = r.rotation?.[1] ?? 0;
+          const half = r.size[0] / 2;
+          const end = (side: number) =>
+            Math.hypot(
+              r.position[0] + side * half * Math.cos(a) - door[0],
+              r.position[2] - side * half * Math.sin(a) - door[1]
+            );
+          return Math.min(end(-1), end(1));
+        });
+      const gap = Math.min(...starts);
+      assert.ok(gap <= 0.05, `${stage} ${pf.id}: caminho a ${gap.toFixed(3)} da porta`);
 
       // Building plinth / PlotPad rests flush at top of foundation deck (y = 0.20)
       const pad = pads.find((p) => p.plotId === def.id);
@@ -1019,33 +987,14 @@ test('All 24 plots have stepped stone foundations connected flush to entrance ro
       );
     }
 
-    // Zero foundation <-> foundation overlaps and zero axis road <-> foundation overlaps
+    // Terreno não entra em terreno. Rua em cima de terreno é conferida em villagePaths.test.ts
     for (let i = 0; i < foundCurbs.length; i++) {
       for (let j = i + 1; j < foundCurbs.length; j++) {
         const a = foundCurbs[i];
         const b = foundCurbs[j];
-        const ox =
-          Math.min(a.position[0] + a.size[0] / 2, b.position[0] + b.size[0] / 2) -
-          Math.max(a.position[0] - a.size[0] / 2, b.position[0] - b.size[0] / 2);
-        const oz =
-          Math.min(a.position[2] + a.size[2] / 2, b.position[2] + b.size[2] / 2) -
-          Math.max(a.position[2] - a.size[2] / 2, b.position[2] - b.size[2] / 2);
-        assert.ok(!(ox > 0.05 && oz > 0.05), `Foundation overlap: ${a.name} <-> ${b.name}`);
-      }
-    }
-    for (const f of foundCurbs) {
-      for (const r of roadCurbs) {
-        const ry = Math.abs(r.rotation?.[1] ?? 0);
-        if (ry > 0.01 && Math.abs(ry - Math.PI / 2) > 0.01) continue;
-        const ox =
-          Math.min(f.position[0] + f.size[0] / 2, r.position[0] + r.size[0] / 2) -
-          Math.max(f.position[0] - f.size[0] / 2, r.position[0] - r.size[0] / 2);
-        const oz =
-          Math.min(f.position[2] + f.size[2] / 2, r.position[2] + r.size[2] / 2) -
-          Math.max(f.position[2] - f.size[2] / 2, r.position[2] - r.size[2] / 2);
         assert.ok(
-          !(ox > 0.05 && oz > 0.05),
-          `Foundation/road overlap: ${f.name} <-> ${r.name} (${ox.toFixed(2)}x${oz.toFixed(2)})`
+          !solidsOverlap(toSolid(asColumn(a)), toSolid(asColumn(b))),
+          `Foundation overlap: ${a.name} <-> ${b.name}`
         );
       }
     }
@@ -1451,7 +1400,7 @@ test('Groundcover plants fill Base, Terreno & Globais cleanly and Roblox exports
   assert.ok(xml.includes('PlotScaffolding'));
   assert.ok(xml.includes('syncPlotScaffolding'));
   assert.ok(xml.includes('CFrame.Angles(0, yaw, 0)'));
-  assert.ok(xml.includes('yaw = math.pi'));
+  assert.ok(xml.includes('yaw = 1.85'), 'o Abrigo 4 precisa levar o giro para o Roblox');
   assert.ok(xml.includes('ConstrStripe_'));
   assert.equal(xml.includes('ConstrRailS_'), false, 'South scaffold rail must stay open for entrance');
   assert.ok(xml.includes('ConstrTimerGui'));
