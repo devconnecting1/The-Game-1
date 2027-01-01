@@ -439,14 +439,31 @@ test('paridade: torres, recursos, tropas e móveis têm os mesmos números na we
           foodPerLv: item.foodPerMinPerLv,
           goldPerLv: item.goldPerMinPerLv,
           powerPerLv: item.powerPerLv,
+          ...(item.capacityPerLv ? { capPerLv: item.capacityPerLv } : {}),
         },
         serverFurniture[kind]?.find((f) => f.id === item.id)
       );
       const client: LuaRecord = clientFurniture[kind]?.find((f) => f.id === item.id) ?? {};
+      // Os painéis do Quartel e do Castelo mostram o que o móvel soma, então o cliente também copia
+      const shown =
+        kind === 'barracks'
+          ? {
+              ...shared,
+              powerPerLv: item.powerPerLv,
+              ...(item.capacityPerLv ? { capPerLv: item.capacityPerLv } : {}),
+            }
+          : kind === 'keep'
+            ? {
+                ...shared,
+                foodPerLv: item.foodPerMinPerLv,
+                goldPerLv: item.goldPerMinPerLv,
+                powerPerLv: item.powerPerLv,
+              }
+            : shared;
       compare.same(
         `móvel ${item.id} no cliente`,
-        shared,
-        Object.fromEntries(Object.keys(shared).map((k) => [k, client[k]]))
+        shown,
+        Object.fromEntries(Object.keys(shown).map((k) => [k, client[k]]))
       );
     }
   }

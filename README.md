@@ -14,7 +14,8 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
   redondo na vegetação. As manchas do chão são círculos.
 - **Luz:** na web, material de desenho com três degraus; no Roblox, só peças lisas, cor
   mais viva e menos névoa (o Roblox não aceita shader próprio).
-- **Vila:** caminhos curvos de terra em dois anéis em volta do castelo.
+- **Vila:** caminhos curvos de terra em dois anéis em volta do castelo, cada construção virada
+  para a rua dela, com um caminho da porta até lá.
 - **Vale fechado:** fora da área jogável o chão vira planalto, com poucas rochas grandes de
   contorno irregular (caixas e rampas deitadas), topo claro chanfrado, contrafortes
   inclinados, pedras e pinheiros no pé (`kingdomMountains.ts`).

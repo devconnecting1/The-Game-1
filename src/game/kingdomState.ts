@@ -12,6 +12,7 @@ import {
 import {
   getEffectiveFurnitureLevels,
   getFurnitureUpgradeCostGold,
+  getFurnitureCapacityBonus,
   getInteriorItems,
   hasCutawayInterior,
 } from './buildingInteriors';
@@ -205,6 +206,11 @@ export const TOWER_SPECS: Record<TowerType, TowerSpec> = {
   },
 };
 
+/**
+ * `yaw` é para onde a frente de cada construção olha, em radianos (0 = sul, de frente para a
+ * câmera; positivo gira para leste). Cada uma olha para a rua que a serve, nunca todas para o
+ * mesmo lado. O mesmo número fica em `PLOT_DEFS` no Luau.
+ */
 export const PLOT_DEFINITIONS: PlotDefinition[] = [
   {
     id: 'centro',
@@ -223,7 +229,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'kitchen',
     x: -36,
     z: -19,
-    yaw: 0,
+    yaw: 0.42,
     description: 'Alimenta os moradores e mantém a vila crescendo.',
     buildCost: { gold: 140, food: 0 },
     baseProduction: { food: 38, gold: 10, popCap: 4, power: 260 },
@@ -235,7 +241,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'cottage',
     x: 10,
     z: -38,
-    yaw: 0,
+    yaw: -0.5,
     description: 'Abrigo dos moradores com beliche e espaço para mobília.',
     buildCost: { gold: 100, food: 30 },
     baseProduction: { food: 0, gold: 18, popCap: 8, power: 190 },
@@ -247,7 +253,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'cottage',
     x: 40,
     z: -22,
-    yaw: 0,
+    yaw: -0.38,
     description: 'Abrigo acolhedor próximo à praça central.',
     buildCost: { gold: 100, food: 30 },
     baseProduction: { food: 0, gold: 18, popCap: 8, power: 190 },
@@ -259,7 +265,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'windmill',
     x: -56,
     z: -62,
-    yaw: 0,
+    yaw: 0.55,
     description: 'Grande fazenda de trigo que expande lavouras e silos a cada 5 níveis.',
     buildCost: { gold: 240, food: 40 },
     baseProduction: { food: 65, gold: 15, popCap: 2, power: 420 },
@@ -283,7 +289,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'sawmill',
     x: 54,
     z: -66,
-    yaw: 0,
+    yaw: -0.45,
     description: 'Serraria que amplia pátio de toras, tábuas e guindaste a cada 5 níveis.',
     buildCost: { gold: 280, food: 60 },
     baseProduction: { food: 0, gold: 78, popCap: 2, power: 460 },
@@ -295,7 +301,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'smelter',
     x: 80,
     z: -30,
-    yaw: 0,
+    yaw: -0.55,
     description: 'Forja aço e expande fornalhas, minério e lingotes a cada 5 níveis.',
     buildCost: { gold: 360, food: 80 },
     baseProduction: { food: 0, gold: 92, popCap: 2, power: 680 },
@@ -307,7 +313,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'barracks',
     x: -68,
     z: -20,
-    yaw: 0,
+    yaw: 0.5,
     description: 'Treina soldados reais para proteger os portões.',
     buildCost: { gold: 260, food: 90 },
     baseProduction: { food: 0, gold: 20, popCap: 4, power: 820 },
@@ -317,9 +323,9 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     id: 'casa3',
     label: 'Abrigo 3',
     kind: 'cottage',
-    x: -62,
+    x: -66,
     z: 22,
-    yaw: 0,
+    yaw: 0.95,
     description: 'Abrigo residencial no setor oeste do vale.',
     buildCost: { gold: 130, food: 40 },
     baseProduction: { food: 0, gold: 24, popCap: 8, power: 220 },
@@ -331,7 +337,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'cottage',
     x: -40,
     z: 52,
-    yaw: Math.PI,
+    yaw: 1.85,
     description: 'Abrigo sul próximo aos bastiões de defesa.',
     buildCost: { gold: 130, food: 40 },
     baseProduction: { food: 0, gold: 24, popCap: 8, power: 220 },
@@ -343,7 +349,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'tower',
     x: 6,
     z: 54,
-    yaw: 0,
+    yaw: 0.2,
     description: 'Vigia a estrada sul contra invasores.',
     buildCost: { gold: 120, food: 40 },
     baseProduction: { food: 0, gold: 0, popCap: 0, power: 180 },
@@ -355,7 +361,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'tower',
     x: -32,
     z: 22,
-    yaw: 0,
+    yaw: -0.7,
     description: 'Escolha entre Torre de Flecha, Besta ou Canhão.',
     buildCost: { gold: 120, food: 40 },
     baseProduction: { food: 0, gold: 0, popCap: 0, power: 180 },
@@ -365,9 +371,9 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     id: 'torre3',
     label: 'Torre Leste',
     kind: 'tower',
-    x: 44,
+    x: 42.8,
     z: 28,
-    yaw: 0,
+    yaw: 0.08,
     description: 'Defende o flanco leste junto à muralha.',
     buildCost: { gold: 120, food: 40 },
     baseProduction: { food: 0, gold: 0, popCap: 0, power: 180 },
@@ -379,7 +385,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'tower',
     x: -28,
     z: -68,
-    yaw: 0,
+    yaw: -0.9,
     description: 'Protege a retaguarda noroeste do castelo e o Salão Real.',
     buildCost: { gold: 120, food: 40 },
     baseProduction: { food: 0, gold: 0, popCap: 0, power: 180 },
@@ -391,7 +397,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'tower',
     x: 28,
     z: -68,
-    yaw: 0,
+    yaw: 0.9,
     description: 'Protege a retaguarda nordeste do castelo e o Salão Real.',
     buildCost: { gold: 120, food: 40 },
     baseProduction: { food: 0, gold: 0, popCap: 0, power: 180 },
@@ -404,7 +410,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'windmill',
     x: 2,
     z: 118,
-    yaw: 0,
+    yaw: 0.14,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -418,7 +424,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'smelter',
     x: 26,
     z: 118,
-    yaw: 0,
+    yaw: -0.1,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -432,7 +438,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'sawmill',
     x: 14,
     z: 148,
-    yaw: Math.PI,
+    yaw: 3.02,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -446,7 +452,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'sawmill',
     x: 82,
     z: 118,
-    yaw: 0,
+    yaw: 0.08,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -460,7 +466,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'windmill',
     x: 106,
     z: 118,
-    yaw: 0,
+    yaw: -0.16,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -474,7 +480,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'smelter',
     x: 94,
     z: 148,
-    yaw: Math.PI,
+    yaw: 3.28,
     zone: 'terreno',
     customizableResource: true,
     description: 'Terreno externo: escolha Moinho de Trigo, Serraria ou Fundição.',
@@ -489,7 +495,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'leaderboard',
     x: -96,
     z: 118,
-    yaw: 0,
+    yaw: 0.14,
     zone: 'globais',
     description: 'Classificação global dos reinos por Poder, Castelo e Ouro. Sua estrela dourada brilha à noite (Castelo Nv 5).',
     buildCost: { gold: 0, food: 0 },
@@ -502,7 +508,7 @@ export const PLOT_DEFINITIONS: PlotDefinition[] = [
     kind: 'alliance',
     x: -54,
     z: 118,
-    yaw: 0,
+    yaw: -0.12,
     zone: 'globais',
     description: 'Salão de 2 andares com conselho e cofre/depósito anexo para doações e bônus coletivos (Castelo Nv 10).',
     buildCost: { gold: 0, food: 0 },
@@ -527,7 +533,7 @@ export interface PlotRuntimeState {
   towerType?: TowerType;
   resourceKind?: ResourceBuildingKind;
   construction?: PlotConstructionState;
-  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real & Abrigo 1–4). */
+  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real, Abrigo 1–4 e Quartel). */
   furnitureLevels?: Record<string, number>;
 }
 
@@ -917,7 +923,8 @@ export function trainTroopBatch(
     };
   }
   if (options?.requireBarracks && barracksLv > 0) {
-    const capacity = Math.round(13 + barracksLv * 4.4);
+    const capacity =
+      Math.round(13 + barracksLv * 4.4) + getFurnitureCapacityBonus(state.plots.quartel);
     if (qty > capacity) {
       return {
         ok: false,
@@ -2088,7 +2095,7 @@ export function donateToAlliance(
   };
 }
 
-/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo). */
+/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo / Quartel). */
 export function upgradePlotFurniture(
   state: KingdomState,
   plotId: string,
