@@ -98,8 +98,8 @@ test('clouds stay low, drift slowly, wrap cleanly, and fade over Base & Terreno'
   assert.ok(Math.abs(overTerreno - CLOUD_REGION_OPACITY) < 1e-6);
   assert.ok(Math.abs(outside - CLOUD_OUTER_OPACITY) < 1e-6);
   assert.ok(Math.abs(computeCloudOpacity(-75, 124) - CLOUD_REGION_OPACITY) < 1e-6);
-  assert.ok(overBase < 0.2, 'clouds over buildings must be faint so roofs stay crisp');
-  assert.ok(outside > overBase * 2.5, 'clouds outside village should be noticeably more visible');
+  assert.ok(overBase < 0.4, 'clouds over buildings must stay see-through so roofs remain readable');
+  assert.ok(outside > overBase * 2.2, 'clouds outside village should be noticeably more visible');
 });
 
 test('region street lamps turn off during day, ramp smoothly at dusk/dawn, and stay softly lit at night', () => {

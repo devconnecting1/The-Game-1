@@ -54,6 +54,7 @@ import type {
 import { isPlotClick, PLOT_CLICK_DRAG_THRESHOLD_PX } from '../game/modalInteraction';
 import type { CameraPreset, ScenePartSpec, SceneSpec } from '../game/sceneSpec';
 import { PartBuilder } from '../game/sceneTypes';
+import { buildCloudGeometry, createCloudAtlas, createDriftingCloud } from './cloudMeshes';
 
 export interface ConstructionWorldBadge {
   id: string;
@@ -108,7 +109,6 @@ const _goalPos = new THREE.Vector3();
 const _goalTarget = new THREE.Vector3();
 const _pointer = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
-const _tmpColor = new THREE.Color();
 const _tmpSunDir = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 
@@ -197,8 +197,9 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+/** Nuvens que andam (e a sombra delas) têm camada própria; a neblina da borda fica parada. */
 function isCloudPartName(name: string): boolean {
-  return name.startsWith('SkyCloud_') || name.startsWith('SkyCloudTop_');
+  return name.startsWith('SkyCloud_') || name.startsWith('SkyCloudTop_') || name.startsWith('SkyShade_');
 }
 
 function isAutoLampPartName(name: string): boolean {
@@ -331,7 +332,6 @@ export function createToonRamp(): THREE.DataTexture {
 
 export const INK_COLOR = 0x35271f;
 export const TOON_SUN = 0.9;
-const WEB_CLOUD_SOFTNESS = 0.45;
 export const TOON_FILL = 1.55;
 
 /** Espessura do traço em studs; 0 = peça sem contorno (detalhe miúdo ou chão). */
@@ -398,7 +398,9 @@ export function buildInstancedBucket(
 
 interface CloudClusterRuntime {
   group: THREE.Group;
-  mat: THREE.MeshStandardMaterial;
+  body: THREE.MeshBasicMaterial;
+  shade: THREE.MeshBasicMaterial;
+  dispose: () => void;
   x: number;
   z: number;
   speed: number;
@@ -756,32 +758,14 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
     // Dedicated lower drifting cloud layer (excluded from picking & shadows; auto-fades over buildings)
     const cloudLayer = new THREE.Group();
     scene.add(cloudLayer);
-    const cloudGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
+    const cloudAtlas = createCloudAtlas();
     const clouds: CloudClusterRuntime[] = CLOUD_CLUSTERS.map((c) => {
-      const grp = new THREE.Group();
-      grp.position.set(c.x, c.y, c.z);
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: srgb(initCycle.cloudTint),
-        roughness: 0.96,
-        metalness: 0.0,
-        transparent: true,
-        opacity: computeCloudOpacity(c.x, c.z) * WEB_CLOUD_SOFTNESS,
-        depthWrite: false,
-      });
-
-      for (const puff of cloudPuffs(c)) {
-        const mesh = new THREE.Mesh(cloudGeo, mat);
-        mesh.scale.set(puff.d, puff.h, puff.d);
-        mesh.position.set(puff.dx, puff.dy, 0);
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.renderOrder = 4;
-        grp.add(mesh);
-      }
-
-      cloudLayer.add(grp);
-      return { group: grp, mat, x: c.x, z: c.z, speed: c.speed };
+      // Alturas do grupo: a nuvem a c.y e a sombra logo acima do gramado
+      const cloud = createDriftingCloud(cloudAtlas, cloudPuffs(c), c.y, 0.7);
+      cloud.group.position.set(c.x, 0, c.z);
+      cloud.body.opacity = cloud.shade.opacity = computeCloudOpacity(c.x, c.z);
+      cloudLayer.add(cloud.group);
+      return { ...cloud, x: c.x, z: c.z, speed: c.speed };
     });
 
     const addShapeBuckets = (
@@ -835,6 +819,7 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
       const lampBulbParts: ScenePartSpec[] = [];
       const windowParts: ScenePartSpec[] = [];
       const mistParts: ScenePartSpec[] = [];
+      const sheetParts: ScenePartSpec[] = [];
       const starParts: ScenePartSpec[] = [];
       const transparentBuckets = new Map<string, ScenePartSpec[]>();
 
@@ -844,6 +829,11 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
         if (cut && p.plotId === cut.id) {
           if (isCutawayRoofPartName(cut.kind, p.name)) continue;
           if (isHiddenUnbuiltFurniturePart(cut.kind, p.name, cut.levels ?? {})) continue;
+        }
+        // Tufos de nuvem da borda (parados): textura própria
+        if (p.cloud !== undefined) {
+          sheetParts.push(p);
+          continue;
         }
         if (p.name.startsWith('Mist')) {
           mistParts.push(p);
@@ -982,6 +972,32 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
         const im = buildInstancedBucket(flat, matMist, list, false, false);
         im.renderOrder = 2;
         partsGroup.add(im);
+      }
+
+      if (sheetParts.length > 0) {
+        const sheetGeo = buildCloudGeometry(
+          sheetParts.map((p) => ({
+            x: p.position[0],
+            y: p.position[1],
+            z: p.position[2],
+            w: p.size[0],
+            d: p.size[2],
+            yaw: p.rotation?.[1] ?? 0,
+            alpha: 1 - (p.transparency ?? 0),
+            variant: p.cloud ?? 0,
+            color: p.color,
+          }))
+        );
+        const sheetMat = new THREE.MeshLambertMaterial({
+          map: cloudAtlas,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+        });
+        bucketDisposables.push(sheetGeo, sheetMat);
+        const sheets = new THREE.Mesh(sheetGeo, sheetMat);
+        sheets.renderOrder = 3;
+        partsGroup.add(sheets);
       }
 
       for (const [trKey, list] of transparentBuckets.entries()) {
@@ -1281,10 +1297,10 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
 
       scene.environmentIntensity = 0.16 + 0.09 * (1 - st.nightGlowFactor);
 
-      setColorSrgb(_tmpColor, st.cloudTint);
       for (const c of clouds) {
-        c.mat.color.copy(_tmpColor);
-        c.mat.opacity = WEB_CLOUD_SOFTNESS * computeCloudOpacity(c.x, c.z);
+        setColorSrgb(c.body.color, st.cloudTint);
+        c.shade.color.copy(c.body.color);
+        c.body.opacity = c.shade.opacity = computeCloudOpacity(c.x, c.z);
       }
 
       const lampFactor = getLampFactor(clockTime);
@@ -1345,7 +1361,7 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
       for (const c of clouds) {
         c.x = advanceCloudX(c.x, c.speed, dt);
         c.group.position.x = c.x;
-        c.mat.opacity = WEB_CLOUD_SOFTNESS * computeCloudOpacity(c.x, c.z);
+        c.body.opacity = c.shade.opacity = computeCloudOpacity(c.x, c.z);
       }
       if (onboardingGroup.visible) {
         const pulse = 0.5 + 0.5 * Math.sin(starElapsed * 4.6);
@@ -1840,7 +1856,8 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
       ro.disconnect();
       controls.dispose();
       for (const m of bucketDisposables) m.dispose();
-      for (const c of clouds) c.mat.dispose();
+      for (const c of clouds) c.dispose();
+      cloudAtlas.dispose();
       for (const pl of regionLights) {
         scene.remove(pl);
         pl.dispose();

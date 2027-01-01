@@ -28,6 +28,8 @@ export interface ScenePartSpec {
   transparency?: number;
   plotId?: string; // Optional interactive plot tag for 3D raycast selection in Web preview
   shape?: PartShape; // Ausente = bloco
+  /** Folha de nuvem (textura macia, variante 0..2); a opacidade dela é 1 - transparency. */
+  cloud?: number;
   /** Objeto a que a peça pertence (só para o teste de sobreposição). */
   group?: number;
 }
@@ -234,6 +236,7 @@ export interface BoxOptions {
   rotation?: [number, number, number];
   plotId?: string;
   shape?: PartShape;
+  cloud?: number;
 }
 
 export class PartBuilder {
@@ -290,6 +293,7 @@ export class PartBuilder {
       transparency: opts?.transparency ?? 0,
       plotId: opts?.plotId ?? this.activePlotId,
       ...(opts?.shape ? { shape: opts.shape } : {}),
+      ...(opts?.cloud === undefined ? {} : { cloud: opts.cloud }),
       ...(this.activeGroup === undefined ? {} : { group: this.activeGroup }),
     });
   }

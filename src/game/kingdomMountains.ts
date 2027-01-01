@@ -8,6 +8,7 @@
  */
 import { isMountainRock, SolidGrid, toSolid } from './overlap';
 import { addPineTier } from './pineTrees';
+import { CLOUD_VARIANTS } from './clouds';
 import { hash2, KPAL, type PartBuilder, type RGB } from './sceneTypes';
 
 export type Massif = [x: number, z: number, sx: number, sy: number, sz: number, yaw: number];
@@ -668,7 +669,7 @@ function addMist(b: PartBuilder): void {
     slab(eu, far, north, e.step);
     slab(-far, wl, e.step, south);
     slab(el, far, e.step, south);
-    // Borda em bolhas, para não aparecer uma linha reta
+    // Borda em tufos de nuvem, para não aparecer uma linha reta
     const outline: Point[] = [
       [wu, north],
       [eu, north],
@@ -679,22 +680,29 @@ function addMist(b: PartBuilder): void {
       [wl, e.step],
       [wu, e.step],
     ];
+    const alpha = Math.min(1, (1 - transparency) * 1.5);
     outline.forEach((from, side) => {
       const to = outline[(side + 1) % outline.length];
       const count = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 34));
+      const heading = Math.atan2(-(to[1] - from[1]), to[0] - from[0]);
       for (let k = 0; k <= count; k++) {
         const d = 34 + hash2(i * 9 + side, k, 701) * 36;
-        b.boxOn(
+        b.box(
           name,
           from[0] + ((to[0] - from[0]) * k) / count,
-          y + 0.45 + (k % 3) * 0.12,
+          y + 0.5 + (k % 3) * 0.6,
           from[1] + ((to[1] - from[1]) * k) / count,
-          d,
+          d * 2,
           0.1,
-          d,
+          d * 1.4,
           MIST_COLOR,
           'smoothPlastic',
-          { ...opts, shape: 'cylinder' }
+          {
+            canCollide: false,
+            transparency: Math.round((1 - alpha) * 100) / 100,
+            rotation: [0, heading + (hash2(k, side, 703) - 0.5) * 0.7, 0],
+            cloud: (i + side + k) % CLOUD_VARIANTS,
+          }
         );
       }
     });

@@ -44,6 +44,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
 | `worldMapSpec.ts`                       | `KingshotMundoDados` e `KingshotMundoCenario` (Mapa do Mundo) | `worldLuau.ts` |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
+| `clouds.ts`                             | Folhas das nuvens (vila, borda e Mundo) | `rbxlxBuilder.ts`, `cloudLuau.ts` |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
 
@@ -61,6 +62,9 @@ Visual (pedido do dono):
   trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
 - Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
+- Nuvens (pedido do dono): realistas, nunca discos ou bolas. São placas invisíveis com
+  `Texture` (`cloud` na peça); a web desenha a textura por ruído e o Roblox usa a de fumaça
+  que vem no programa (`rbxasset`), então o desenho dos gomos não é idêntico nos dois.
 - O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
   caracteres por script.
 
@@ -98,6 +102,7 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
 | Primeiros passos (`REQUIRED_BASE_RESOURCE_PLOTS`)   | `REQUIRED_BASE_RESOURCES` e `CLIENT_REQUIRED_BASE_RESOURCES`      |
 | Câmera da vila (`cameraLimits.ts`)                  | `CAM_*` e `FREE_CAM_*` no cliente                      |
 | Câmera do Mundo (`components/WorldViewport.tsx`)    | `MIN_DIST`, `MAX_DIST`, `FOV` em `worldLuau.ts`        |
+| Movimento das nuvens do Mundo (`worldCloudAt`)      | `Nuvens.update` em `cloudLuau.ts`                      |
 | Dia e noite, postes, nuvens (`dayNightCycle.ts`)    | `SKY_KEYS`, `getLampFactor`, `CLOUD_*`                 |
 | Lógica da coleta e do ataque (`gathering.ts`)       | `gatherLuau.ts`                                        |
 | Telas e botões (`App.tsx`, `components/`)           | HUD e janelas do cliente, escritos à parte             |

@@ -2485,8 +2485,8 @@ do
 local CLOUD_SPEEDS = { c1 = 3.1, c2 = 2.6, c3 = 3.4, c4 = 2.9, c5 = 3.2, c6 = 2.8, c7 = 3.0 }
 local CLOUD_WRAP_MIN_X = -240
 local CLOUD_WRAP_MAX_X = 240
-local CLOUD_OUTER_OPACITY = 0.52
-local CLOUD_REGION_OPACITY = 0.14
+local CLOUD_OUTER_OPACITY = 0.88
+local CLOUD_REGION_OPACITY = 0.34
 local CLOUD_FADE_FEATHER = 26
 local CLOUD_REGIONS = {
 	{ minX = -78,  maxX = 84,  minZ = -74, maxZ = 92  }, -- Base
@@ -2533,21 +2533,30 @@ do
 	end
 end
 
+-- Cada nuvem é um grupo de placas invisíveis com textura (e a sombra dela no chão)
 local cloudGroups = {}
 for _, child in ipairs(Workspace:GetChildren()) do
-	if child:IsA("BasePart") and (child.Name:match("^SkyCloud_") or child.Name:match("^SkyCloudTop_")) then
+	local id = child:IsA("BasePart") and child.Name:match("^Sky%a+_(c%d+)")
+	if id then
 		child.CanCollide = false
 		child.CanQuery = false
 		child.CastShadow = false
-		local id = child.Name:match("^SkyCloudTop_(c%d+)") or child.Name:match("^SkyCloud_(c%d+)")
-		if id then
-			if not cloudGroups[id] then
-				cloudGroups[id] = { parts = {}, speed = CLOUD_SPEEDS[id] or 3.0 }
-			end
-			table.insert(cloudGroups[id].parts, { part = child, baseX = child.Position.X })
-			if child.Name:match("^SkyCloud_") then
-				cloudGroups[id].basePart = child
-			end
+		if not cloudGroups[id] then
+			cloudGroups[id] = { parts = {}, speed = CLOUD_SPEEDS[id] or 3.0 }
+		end
+		local texture = child:FindFirstChildOfClass("Texture")
+		table.insert(cloudGroups[id].parts, { part = child, texture = texture, color = texture and texture.Color3 })
+		if child.Name:match("^SkyCloud_") then
+			cloudGroups[id].basePart = child
+		end
+	end
+end
+-- Quanto cada folha pesa na nuvem: sai da transparência gravada no lugar
+for _, grp in pairs(cloudGroups) do
+	if grp.basePart then
+		local opacity = cloudOpacityAt(grp.basePart.Position.X, grp.basePart.Position.Z)
+		for _, item in ipairs(grp.parts) do
+			if item.texture then item.alpha = (1 - item.texture.Transparency) / opacity end
 		end
 	end
 end
@@ -2658,14 +2667,15 @@ RunService.Heartbeat:Connect(function(dt)
 				nextX = CLOUD_WRAP_MIN_X + ((nextX - CLOUD_WRAP_MIN_X) % span)
 			end
 			local shift = nextX - prevX
-			local tr = updateCloudStyle and (1 - cloudOpacityAt(nextX, anchor.Position.Z)) or nil
+			local opacity = updateCloudStyle and cloudOpacityAt(nextX, anchor.Position.Z) or nil
 			for _, item in ipairs(grp.parts) do
 				if item.part.Parent then
 					local p = item.part.Position
 					item.part.Position = Vector3.new(p.X + shift, p.Y, p.Z)
-					if updateCloudStyle then
-						item.part.Transparency = tr
-						item.part.Color = tint
+					if updateCloudStyle and item.texture and item.alpha then
+						item.texture.Transparency = 1 - math.min(1, opacity * item.alpha)
+						local c = item.color
+						item.texture.Color3 = Color3.new(c.R * tint.R, c.G * tint.G, c.B * tint.B)
 					end
 				end
 			end

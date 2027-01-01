@@ -768,7 +768,7 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
   assert.ok(!exportedXml.includes('<token name="Material">1280</token>'), 'Must not export textured Grass material (1280)');
   assert.ok(!exportedXml.includes('<token name="Material">1284</token>'), 'Must not export textured LeafyGrass material (1284)');
 
-  // 2. Clouds lowered to y=42..56 with zero internal clipping between base & top
+  // 2. Clouds lowered to y=42..56, each made of textured sheets at distinct heights
   const clouds = starter.parts.filter((p) => p.name.startsWith('SkyCloud'));
   assert.ok(clouds.length >= 12);
   for (const c of clouds) {
@@ -785,8 +785,9 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
     const id = idMatch[1];
     const top = clouds.find((p) => p.name.startsWith(`SkyCloudTop_${id}_`));
     assert.ok(top, `Missing top cap for ${base.name}`);
+    // Folhas deitadas em alturas diferentes, para uma não piscar sobre a outra (Z-fighting)
     const gap = top.position[1] - top.size[1] / 2 - (base.position[1] + base.size[1] / 2);
-    assert.ok(Math.abs(gap) < 0.02, `Cloud ${id} base/top overlap or gap: ${gap}`);
+    assert.ok(gap > 0.05, `Cloud ${id} base/top at the same height: ${gap}`);
   }
 
   // 3. No shrub overlaps starter torre4
