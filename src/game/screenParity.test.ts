@@ -74,3 +74,12 @@ test('no Roblox a relação também sai sozinha', () => {
   assert.ok(gather.includes('state.rivals[placeId] = leaveAt + ATTACK.rival'));
   assert.ok(gather.includes('place.alianca == tag'), 'o servidor deixa atacar um aliado');
 });
+
+test('os jogadores do servidor aparecem no Mundo e o servidor decide o ataque', () => {
+  assert.ok(world.includes('other:GetAttribute("MundoLugar") == place.id'));
+  assert.ok(world.includes('IsFriendsWith'), 'sem amigo em amarelo');
+  const gather = buildGatherServerLuau();
+  assert.ok(gather.includes('player:SetAttribute("MundoLugar", spot)'));
+  assert.ok(gather.includes('local alvo = isBot and ownerOf(placeId, player) or nil'));
+  assert.ok(gather.includes('theirs.shield = time + ATTACK.escudo'));
+});

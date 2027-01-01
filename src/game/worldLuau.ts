@@ -162,6 +162,9 @@ return {
 		porNivelSegundos = ${BOT_RULES.battlePerLevelSeconds},
 		descanso = ${BOT_RULES.restSeconds},
 		rival = ${BOT_RULES.rivalSeconds},
+		fatia = ${BOT_RULES.raidShare},
+		escudo = ${BOT_RULES.shieldSeconds},
+		iniciante = ${BOT_RULES.beginnerLevel},
 	},
 	regions = {${Object.entries(REGION_NAMES)
     .map(([id, name]) => `${id}=${lua(name)}`)
@@ -508,8 +511,9 @@ local function addBillboard(folder, place)
 
 	local isCity = place.kind == "cidade"
 	local isBot = place.kind == "bot"
+	local other = isBot and place.dono and Players:GetPlayerByUserId(place.dono) or nil
 	local info = isBot and CASTLE_INTEL.bots[place.id] or nil
-	local botName = info and info.governor or place.name or "Reino"
+	local botName = other and other.DisplayName or info and info.governor or place.name or "Reino"
 	local tagW = isBot and math.max(66, #botName * 7 + 14) or 0
 	local board = Instance.new("BillboardGui")
 	board.Size = UDim2.fromOffset(isCity and 112 or isBot and (26 + tagW) or 24, 22)
@@ -602,6 +606,8 @@ local function loadChunk(key)
 		if modelKey == "cidade" then
 			builtTier = cityTier()
 			modelKey = "cidade" .. builtTier
+		elseif place.dono then
+			modelKey = "cidade" .. math.clamp(math.floor(place.level / 5) + 1, 1, 5)
 		end
 		spawnModel(modelKey, place.x, place.z, place.yaw, place.scale, places)
 		addBillboard(places, place)
@@ -930,15 +936,123 @@ end)
 local castleFavorites = {}
 local castleLikes = {}
 
+-- ---------------------------------------------------------------- Bases dos jogadores do servidor
+-- Quem está no servidor ocupa o lugar de um Bot (o servidor escolhe); quando sai, o Bot volta.
+local Vizinho = {}
+do
+	local friends = {}
+	local base = {} -- nível e nome de Bot de cada lugar, para devolver quando o jogador sai
+
+	function Vizinho.owner(place)
+		if not place or place.kind ~= "bot" then return nil end
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and other:GetAttribute("MundoLugar") == place.id then return other end
+		end
+		return nil
+	end
+
+	function Vizinho.isFriend(other)
+		local id = other.UserId
+		if friends[id] == nil then
+			friends[id] = false
+			task.spawn(function()
+				local ok, result = pcall(player.IsFriendsWith, player, id)
+				if ok then friends[id] = result == true end
+			end)
+		end
+		return friends[id]
+	end
+
+	function Vizinho.key(place)
+		local other = Vizinho.owner(place)
+		return other and ("u:" .. tostring(other.UserId)) or place.id
+	end
+
+	-- Força para vencer: a de um Bot do mesmo nível ou a do exército do dono, a maior
+	function Vizinho.needed(place)
+		local other = Vizinho.owner(place)
+		local bot = DATA.ataque.forca[place.level]
+		return other and math.max(bot, other:GetAttribute("ForcaTropas") or 0) or bot
+	end
+
+	function Vizinho.loot(place)
+		local rules = DATA.ataque
+		local gold, food = rules.ouro * place.level, rules.comida * place.level
+		local other = Vizinho.owner(place)
+		if not other then return gold, food end
+		local stats = other:FindFirstChild("leaderstats")
+		local o = stats and stats:FindFirstChild("Ouro")
+		local f = stats and stats:FindFirstChild("Comida")
+		return math.min(gold, math.floor((o and o.Value or 0) * rules.fatia)),
+			math.min(food, math.floor((f and f.Value or 0) * rules.fatia))
+	end
+
+	function Vizinho.info(place)
+		local other = Vizinho.owner(place)
+		if not other then return CASTLE_INTEL.bots[place.id] end
+		local tag = other:GetAttribute("AliancaTag") or ""
+		return {
+			governor = other.DisplayName,
+			id = tostring(other.UserId),
+			tag = tag,
+			alliance = tag ~= "" and ("[" .. tag .. "] " .. tostring(other:GetAttribute("AliancaNome") or "")) or "Nenhuma",
+			power = Vizinho.needed(place),
+			kills = 0,
+			likes = 0,
+			jogador = other,
+		}
+	end
+
+	-- Por que não dá para atacar este jogador agora (nil = pode)
+	function Vizinho.protected(place)
+		local other = Vizinho.owner(place)
+		if not other then return nil end
+		if (other:GetAttribute("CasteloNivel") or 1) < DATA.ataque.iniciante then return "Iniciante protegido" end
+		local left = (other:GetAttribute("EscudoAte") or 0) - Workspace:GetServerTimeNow()
+		if left > 0 then
+			return string.format("Protegido: %dh%02d", math.floor(left / 3600), math.floor(left % 3600 / 60))
+		end
+		return nil
+	end
+
+	-- Troca Bot por jogador (e volta) nos dados do mapa; devolve os blocos a redesenhar
+	function Vizinho.sync()
+		local changed = {}
+		for _, place in ipairs(DATA.places) do
+			if place.kind == "bot" then
+				base[place.id] = base[place.id] or { level = place.level, name = place.name }
+				local other = Vizinho.owner(place)
+				local level = base[place.id].level
+				local name = base[place.id].name
+				local dono = nil
+				if other then
+					dono = other.UserId
+					level = math.clamp(other:GetAttribute("CasteloNivel") or 1, 1, 25)
+					name = "Reino de " .. other.DisplayName
+				end
+				if place.dono ~= dono or place.level ~= level then
+					place.dono, place.level, place.name = dono, level, name
+					changed[place.chunk] = true
+				end
+			end
+		end
+		return changed
+	end
+end
+
 -- A relação sai sozinha, na mesma ordem da web: aliança, ataque (24 h), amigo, neutro
 local function liveRelationOf(place)
 	if place.kind ~= "bot" then return "ally" end
-	local info = CASTLE_INTEL.bots[place.id]
+	local other = Vizinho.owner(place)
+	local info = Vizinho.info(place)
 	local tag = player:GetAttribute("AliancaTag")
 	if info and typeof(tag) == "string" and tag ~= "" and info.tag == tag then return "ally" end
-	if marchAt(place.id) or (coleta.rivals[place.id] or 0) > Workspace:GetServerTimeNow() then
+	local march = marchAt(place.id)
+	local fighting = march ~= nil and march.alvo == (other and other.UserId or nil)
+	if fighting or (coleta.rivals[Vizinho.key(place)] or 0) > Workspace:GetServerTimeNow() then
 		return "enemy"
 	end
+	if other and Vizinho.isFriend(other) then return "friend" end
 	return "neutral"
 end
 
@@ -995,7 +1109,7 @@ local GEM_COLORS = {
 	amarelo = Color3.fromRGB(230, 183, 49),
 }
 
-local function buildPortrait(parent, isOwn, relKey, sizePx, showHeadshot)
+local function buildPortrait(parent, isOwn, relKey, sizePx, showHeadshot, dono)
 	for _, ch in ipairs(parent:GetChildren()) do
 		if ch.Name == "PortraitArt" then ch:Destroy() end
 	end
@@ -1015,11 +1129,11 @@ local function buildPortrait(parent, isOwn, relKey, sizePx, showHeadshot)
 	}
 	art.BackgroundColor3 = isOwn and bgMap.own or (bgMap[relKey] or bgMap.neutral)
 
-	if isOwn and showHeadshot then
+	if (isOwn or dono) and showHeadshot then
 		local img = Instance.new("ImageLabel")
 		img.Size = UDim2.fromScale(1, 1)
 		img.BackgroundTransparency = 1
-		img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=150&h=150"
+		img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(dono or player.UserId) .. "&w=150&h=150"
 		img.Parent = art
 		return art
 	end
@@ -1462,7 +1576,7 @@ local function leaveWorldForVisit(place)
 		showWorldNotice("Serviço de visita indisponível.")
 		return
 	end
-	local info = CASTLE_INTEL.bots[place.id]
+	local info = Vizinho.info(place)
 	local gov = info and info.governor or place.name
 	local tag = info and info.tag or ""
 	if Tela.ocupada() then return end
@@ -1483,7 +1597,12 @@ local function leaveWorldForVisit(place)
 				showWorldNotice("Base ainda indisponível para visita. Tente de novo.")
 			end,
 		}
-		visitWorldRemote:FireServer(place.id, gov, tag)
+		if info and info.jogador then
+			Tela.visita.userId = info.jogador.UserId
+			remotes:WaitForChild("RequestVisitKingdom"):FireServer(info.jogador.UserId)
+		else
+			visitWorldRemote:FireServer(place.id, gov, tag)
+		end
 	end)
 end
 
@@ -1520,21 +1639,23 @@ local function botRecs(place)
 		table.insert(recs, { tone = tone, title = title, detail = detail, action = action, target = target })
 	end
 	local rel = liveRelationOf(place)
-	local needed = DATA.ataque.forca[place.level]
+	local needed = Vizinho.needed(place)
 	local myPower = player:GetAttribute("ForcaTropas") or 0
 	local time = Workspace:GetServerTimeNow()
 	local rest = (coleta.rest[place.id] or 0) - time
 	local gap = needed - myPower
 	local ratio = needed > 0 and myPower / needed or 1
 	local teams = teamLimit()
-	local loot = { ouro = DATA.ataque.ouro * place.level, comida = DATA.ataque.comida * place.level }
+	local gold, food = Vizinho.loot(place)
+	local loot = { ouro = gold, comida = food }
+	local protected = Vizinho.protected(place)
 
 	if rel == "friend" then
 		add("ok", T.friendTitle, T.friendDetail)
 	elseif rel == "ally" then
 		add("info", T.allyTitle, T.allyDetail)
 	elseif rel == "enemy" then
-		local left = math.max(0, (coleta.rivals[place.id] or 0) - time)
+		local left = math.max(0, (coleta.rivals[Vizinho.key(place)] or 0) - time)
 		add("warn", T.enemyTitle, fill(T.enemyDetail, { tempo = shortDuration(left) }))
 	else
 		add("tip", T.neutralTitle, T.neutralDetail, T.scoutAction, "scout")
@@ -1542,6 +1663,8 @@ local function botRecs(place)
 
 	if marchAt(place.id) then
 		add("info", T.activeTitle, fill(T.activeDetail, loot))
+	elseif protected and rel ~= "ally" then
+		add("info", "Reino protegido", "Jogador do servidor: ataque liberado a partir do Castelo Nv 5 e fora do escudo de 8 h.")
 	elseif rest > 0 then
 		add("info", T.restingTitle, fill(T.restingDetail, { tempo = shortDuration(rest) }))
 	elseif rel == "friend" or rel == "ally" then
@@ -1612,10 +1735,10 @@ local function ownRecs()
 	local time = Workspace:GetServerTimeNow()
 	local winnable, weak = nil, nil
 	for _, other in ipairs(DATA.places) do
-		if other.kind == "bot" and (coleta.rest[other.id] or 0) <= time then
+		if other.kind == "bot" and (coleta.rest[other.id] or 0) <= time and not Vizinho.protected(other) then
 			local rel = liveRelationOf(other)
 			if rel == "enemy" or rel == "neutral" then
-				if myPower >= DATA.ataque.forca[other.level] then
+				if myPower >= Vizinho.needed(other) then
 					if not winnable or other.level < winnable.level then winnable = other end
 				elseif not weak or other.level < weak.level then
 					weak = other
@@ -1624,15 +1747,16 @@ local function ownRecs()
 		end
 	end
 	local function governor(p)
-		local info = CASTLE_INTEL.bots[p.id]
+		local info = Vizinho.info(p)
 		return info and info.governor or p.name
 	end
 	if winnable then
-		local loot = { ouro = DATA.ataque.ouro * winnable.level, comida = DATA.ataque.comida * winnable.level }
+		local gold, food = Vizinho.loot(winnable)
+		local loot = { ouro = gold, comida = food }
 		add("ok", fill(T.targetTitle, { nome = governor(winnable) }),
 			fill(liveRelationOf(winnable) == "enemy" and T.targetEnemy or T.targetNeutral, loot))
 	elseif weak then
-		local gap = DATA.ataque.forca[weak.level] - myPower
+		local gap = Vizinho.needed(weak) - myPower
 		add("warn", fill(T.weakTitle, { falta = formatPtInt(gap), nome = governor(weak) }), fill(T.weakDetail, {
 			arqueiros = math.ceil(gap / CASTLE_INTEL.troops[1].power),
 			cavaleiros = math.ceil(gap / CASTLE_INTEL.troops[3].power),
@@ -1668,7 +1792,7 @@ local function openProfileFor(place)
 	mTitle.Text = "Perfil do Governador"
 	castleModal:SetAttribute("Mode", "Perfil do Governador")
 
-	local info = not isOwn and CASTLE_INTEL.bots[place.id] or nil
+	local info = not isOwn and Vizinho.info(place) or nil
 	local relKey = isOwn and "own" or liveRelationOf(place)
 	local lv = isOwn and cityLevel or place.level
 	local tier = math.clamp(math.floor(lv / 5) + 1, 1, 5)
@@ -1808,6 +1932,12 @@ local function openProfileFor(place)
 end
 
 openScoutFor = function(place)
+	if Vizinho.owner(place) then
+		local gold, food = Vizinho.loot(place)
+		showWorldNotice(string.format("Força %s · Saque até %s Ouro e %s Comida",
+			formatPtInt(Vizinho.needed(place)), formatPtInt(gold), formatPtInt(food)))
+		return
+	end
 	clearModalContent()
 	local info = CASTLE_INTEL.bots[place.id]
 	if not info then return end
@@ -2087,10 +2217,10 @@ refreshCastleCard = function()
 	cCoords.Text = string.format("X:%d Y:%d\\n%s", cx, cy, regionAt(place.x, place.z))
 	cFavBtn.Text = castleFavorites[place.id] and "★" or "☆"
 	-- O retrato só é redesenhado quando muda
-	local portrait = place.id .. relKey
+	local portrait = place.id .. relKey .. tostring(place.dono)
 	if cAvatarBtn:GetAttribute("Retrato") ~= portrait then
 		cAvatarBtn:SetAttribute("Retrato", portrait)
-		buildPortrait(cAvatarBtn, isOwn, relKey, 60, true)
+		buildPortrait(cAvatarBtn, isOwn, relKey, 60, true, place.dono)
 	end
 
 	local items = isOwn and ownRecs() or botRecs(place)
@@ -2120,7 +2250,7 @@ refreshCastleCard = function()
 		cBtnC.TextColor3 = Color3.fromRGB(255, 255, 255)
 		cBtnC.Active = true
 	else
-		local info = CASTLE_INTEL.bots[place.id]
+		local info = Vizinho.info(place)
 		Cartao.relation(relStyleOf(relKey))
 		local likes = (info and info.likes or 20) + (castleLikes[place.id] and 1 or 0)
 		cLikeBtn.Text = "<font size='22' color='" .. (castleLikes[place.id] and "#A04136" or "#C9563C") .. "'>♥</font>\\n" .. tostring(likes)
@@ -2128,10 +2258,11 @@ refreshCastleCard = function()
 		cSub.Text = string.format("%s · Castelo Nv %d · %s", place.name, place.level, themeNameFor(place.level))
 		local rules = DATA.ataque
 		local myPower = player:GetAttribute("ForcaTropas") or 0
-		local needed = rules.forca[place.level]
+		local needed = Vizinho.needed(place)
+		local gold, food = Vizinho.loot(place)
 		Cartao.row(1, formatPtInt(info and info.power or needed))
-		Cartao.row(2, info and info.alliance or "Sem aliança")
-		Cartao.row(3, string.format("+%s Ouro · +%s Comida", formatPtInt(rules.ouro * place.level), formatPtInt(rules.comida * place.level)), Color3.fromRGB(126, 84, 16))
+		Cartao.row(2, info and info.alliance or "Nenhuma")
+		Cartao.row(3, string.format("+%s Ouro · +%s Comida", formatPtInt(gold), formatPtInt(food)), Color3.fromRGB(126, 84, 16))
 		Cartao.row(4, formatPtInt(myPower) .. " / " .. formatPtInt(needed),
 			myPower < needed and Color3.fromRGB(168, 50, 42) or Color3.fromRGB(57, 110, 25))
 		cBtnA.Text = "Visitar a Ilha"
@@ -2143,6 +2274,7 @@ refreshCastleCard = function()
 		local rest = (coleta.rest[place.id] or 0) - time
 		local blocked = nil
 		if relKey == "ally" then blocked = "Aliado: sem ataque"
+		elseif Vizinho.protected(place) then blocked = Vizinho.protected(place)
 		elseif march then blocked = phaseText(march, time) .. ": " .. clockText(march.returnAt - time)
 		elseif rest > 0 then blocked = "Se recompondo: " .. clockText(rest)
 		elseif armyBusy() then blocked = "Exército em outro ataque"
@@ -2387,6 +2519,9 @@ local function step(dt)
 
 	if os.clock() - lastSlow > 0.4 then
 		lastSlow = os.clock()
+		for key in pairs(Vizinho.sync()) do
+			if loaded[key] then unloadChunk(key) end
+		end
 		paintBotLabels()
 		refreshCard()
 		refreshResources()

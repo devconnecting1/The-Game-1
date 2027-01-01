@@ -40,6 +40,12 @@ export const BOT_RULES = {
   restSeconds: 600,
   /** Quem você ataca continua inimigo por este tempo depois da última batalha. */
   rivalSeconds: 24 * 60 * 60,
+  /** Ataque entre jogadores (só no Roblox): parte levada, no máximo o saque do Bot do mesmo nível. */
+  raidShare: 0.1,
+  /** Quem foi saqueado fica protegido por este tempo. */
+  shieldSeconds: 8 * 60 * 60,
+  /** Castelos abaixo deste nível não podem ser atacados por jogadores. */
+  beginnerLevel: 5,
 } as const;
 
 /** Aliança de cada base Bot (`bot-1` é a primeira). */

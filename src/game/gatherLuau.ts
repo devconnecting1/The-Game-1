@@ -58,9 +58,38 @@ local function save(userId)
 	if not ok then warn("[Kingshot][Coleta] não salvou: " .. tostring(err)) end
 end
 
+-- Lugares que os jogadores ocupam no Mundo, em ordem; o Bot mais fácil (bot-1) é o último a sair
+local SPOTS = { "bot-3", "bot-5", "bot-2", "bot-6", "bot-4", "bot-7", "bot-8", "bot-9", "bot-10", "bot-1" }
+
+local function ownerOf(placeId, except)
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= except and other:GetAttribute("MundoLugar") == placeId then return other end
+	end
+	return nil
+end
+
+local function takeSpot(player, state)
+	local spot = state.spot
+	if not spot or ownerOf(spot, player) then
+		spot = nil
+		for _, id in ipairs(SPOTS) do
+			if places[id] and not ownerOf(id, player) then
+				spot = id
+				break
+			end
+		end
+	end
+	if not spot then return end
+	-- O primeiro lugar fica guardado; se estiver ocupado hoje, o guardado não muda
+	state.spot = state.spot or spot
+	player:SetAttribute("MundoLugar", spot)
+end
+
 local function sanitize(saved)
-	local state = { marches = {}, rest = {}, rivals = {} }
+	local state = { marches = {}, rest = {}, rivals = {}, shield = 0 }
 	if typeof(saved) ~= "table" then return state end
+	state.shield = tonumber(saved.shield) or 0
+	if places[saved.spot] then state.spot = saved.spot end
 	for _, march in ipairs(typeof(saved.marches) == "table" and saved.marches or {}) do
 		if typeof(march) == "table" and places[march.placeId] and tonumber(march.returnAt) and tonumber(march.amount)
 			and tonumber(march.startedAt) and tonumber(march.arriveAt) and tonumber(march.leaveAt)
@@ -74,7 +103,7 @@ local function sanitize(saved)
 		end
 	end
 	for id, untilTime in pairs(typeof(saved.rivals) == "table" and saved.rivals or {}) do
-		if places[id] and tonumber(untilTime) and untilTime > now() then
+		if (places[id] or string.sub(tostring(id), 1, 2) == "u:") and tonumber(untilTime) and untilTime > now() then
 			state.rivals[id] = untilTime
 		end
 	end
@@ -97,8 +126,12 @@ local function setup(player)
 			saved = result
 		end
 		if not player.Parent then return end
-		states[player.UserId] = sanitize(saved)
+		local state = sanitize(saved)
+		states[player.UserId] = state
+		takeSpot(player, state)
+		player:SetAttribute("EscudoAte", state.shield)
 		publish(player)
+		save(player.UserId)
 	end)
 end
 
@@ -128,14 +161,31 @@ request.OnServerEvent:Connect(function(player, placeId)
 		notice:FireClient(player, "warn", isBot and "Esta base ainda está se recompondo." or "Este lugar ainda está se recuperando.")
 		return
 	end
+	-- Lugar ocupado por um jogador do servidor: o alvo é ele, e quem decide é o servidor
+	local alvo = isBot and ownerOf(placeId, player) or nil
+	local workLevel = place.level
 	if isBot then
 		local tag = player:GetAttribute("AliancaTag")
-		if typeof(tag) == "string" and tag ~= "" and place.alianca == tag then
+		local theirs = place.alianca
+		if alvo then theirs = alvo:GetAttribute("AliancaTag") end
+		if typeof(tag) == "string" and tag ~= "" and theirs == tag then
 			notice:FireClient(player, "warn", "Este reino é da sua aliança. Não dá para atacar um aliado.")
 			return
 		end
 		local power = player:GetAttribute("ForcaTropas") or 0
 		local needed = ATTACK.forca[place.level]
+		if alvo then
+			workLevel = math.clamp(alvo:GetAttribute("CasteloNivel") or 1, 1, #ATTACK.forca)
+			if workLevel < ATTACK.iniciante then
+				notice:FireClient(player, "warn", "Este jogador ainda é iniciante e está protegido.")
+				return
+			end
+			if (alvo:GetAttribute("EscudoAte") or 0) > time then
+				notice:FireClient(player, "warn", "Este reino está com o escudo levantado.")
+				return
+			end
+			needed = math.max(ATTACK.forca[workLevel], alvo:GetAttribute("ForcaTropas") or 0)
+		end
 		if power < needed then
 			notice:FireClient(player, "warn", "Força insuficiente: " .. power .. " de " .. needed .. ". Treine mais tropas.")
 			return
@@ -143,24 +193,64 @@ request.OnServerEvent:Connect(function(player, placeId)
 	end
 	local travel = math.floor(RULES.viagemBase + math.sqrt(place.x * place.x + place.z * place.z) / RULES.velocidade + 0.5)
 	local arriveAt = time + travel
-	local work = isBot and ATTACK.base + place.level * ATTACK.porNivelSegundos
+	local work = isBot and ATTACK.base + workLevel * ATTACK.porNivelSegundos
 		or RULES.base + place.level * RULES.porNivelSegundos
 	local leaveAt = arriveAt + work
 	table.insert(state.marches, {
 		placeId = placeId,
 		kind = place.kind,
-		amount = isBot and ATTACK.ouro * place.level or RULES.porNivel[place.kind] * place.level,
-		food = isBot and ATTACK.comida * place.level or nil,
+		-- Contra jogador, o saque só é conhecido na hora da batalha
+		alvo = alvo and alvo.UserId or nil,
+		amount = alvo and 0 or (isBot and ATTACK.ouro * place.level or RULES.porNivel[place.kind] * place.level),
+		food = alvo and 0 or (isBot and ATTACK.comida * place.level or nil),
 		startedAt = time,
 		arriveAt = arriveAt,
 		leaveAt = leaveAt,
 		returnAt = leaveAt + travel,
 	})
 	-- Quem você ataca fica inimigo até 24 h depois da batalha
-	if isBot then state.rivals[placeId] = leaveAt + ATTACK.rival end
+	if isBot then
+		state.rivals[alvo and ("u:" .. tostring(alvo.UserId)) or placeId] = leaveAt + ATTACK.rival
+		if alvo then
+			notice:FireClient(alvo, "warn", player.DisplayName .. " mandou um exército contra o seu reino.")
+		end
+	end
 	publish(player)
 	save(player.UserId)
 end)
+
+-- Batalha contra jogador: o servidor confere na hora e tira o saque do dono
+local function battle(player, march, time)
+	march.resolved = true
+	local alvo = Players:GetPlayerByUserId(march.alvo)
+	local theirs = alvo and states[alvo.UserId]
+	local stats = alvo and alvo:FindFirstChild("leaderstats")
+	-- Quem saiu do jogo, ou já voltou para casa antes de a batalha ser resolvida, não perde nada
+	if not theirs or not stats or not alvo:GetAttribute("DadosCarregados") or time > march.returnAt then return end
+	local level = math.clamp(alvo:GetAttribute("CasteloNivel") or 1, 1, #ATTACK.forca)
+	local tag = player:GetAttribute("AliancaTag")
+	if typeof(tag) == "string" and tag ~= "" and alvo:GetAttribute("AliancaTag") == tag then return end
+	if theirs.shield > time then return end
+	theirs.rivals["u:" .. tostring(player.UserId)] = time + ATTACK.rival
+	local defense = math.max(ATTACK.forca[level], alvo:GetAttribute("ForcaTropas") or 0)
+	if (player:GetAttribute("ForcaTropas") or 0) < defense then
+		notice:FireClient(alvo, "info", "Seu reino resistiu ao ataque de " .. player.DisplayName .. ".")
+	else
+		local gold, food = stats:FindFirstChild("Ouro"), stats:FindFirstChild("Comida")
+		if gold and food then
+			march.amount = math.min(ATTACK.ouro * level, math.floor(gold.Value * ATTACK.fatia))
+			march.food = math.min(ATTACK.comida * level, math.floor(food.Value * ATTACK.fatia))
+			gold.Value -= march.amount
+			food.Value -= march.food
+			theirs.shield = time + ATTACK.escudo
+			alvo:SetAttribute("EscudoAte", theirs.shield)
+			notice:FireClient(alvo, "warn", player.DisplayName .. " saqueou " .. march.amount .. " Ouro e " .. march.food
+				.. " Comida. Seu reino fica protegido por 8 horas.")
+		end
+	end
+	publish(alvo)
+	save(alvo.UserId)
+end
 
 local function finish(player)
 	local state = states[player.UserId]
@@ -168,6 +258,12 @@ local function finish(player)
 	-- Só entrega depois que o servidor principal carregou o ouro e a comida salvos
 	if not state or not stats or not player:GetAttribute("DadosCarregados") then return end
 	local time, changed = now(), false
+	for _, march in ipairs(state.marches) do
+		if march.alvo and not march.resolved and time >= march.leaveAt then
+			battle(player, march, time)
+			changed = true
+		end
+	end
 	for i = #state.marches, 1, -1 do
 		local march = state.marches[i]
 		if march.returnAt <= time then
@@ -182,7 +278,9 @@ local function finish(player)
 				local restUntil = march.returnAt + (isBot and ATTACK.descanso or RULES.descanso)
 				if restUntil > time then state.rest[march.placeId] = restUntil end
 				changed = true
-				local message = isBot
+				local message = march.alvo and march.amount == 0 and (tonumber(march.food) or 0) == 0
+					and "Seu exército voltou sem saque."
+					or isBot
 					and ("Vitória! Saque: +" .. march.amount .. " Ouro e +" .. (tonumber(march.food) or 0) .. " Comida.")
 					or ("Equipe de volta: +" .. march.amount .. (isFood and " Comida." or " Ouro."))
 				notice:FireClient(player, "info", message)
