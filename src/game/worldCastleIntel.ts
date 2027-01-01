@@ -224,6 +224,20 @@ const BOT_ALLIANCES: Array<[string, string]> = [
   ['SNR', 'Legião Serra Negra'],
   ['SVR', 'Frota de Severino'],
   ['RVM', 'Trono Vermelho'],
+  ['BLM', 'Arraial do Belmiro'],
+  ['JRM', 'Vigias da Jurema'],
+  ['TNH', 'Compadres do Curral'],
+  ['BNC', 'Guarda da Bonança'],
+  ['AUR', 'Sítio do Aurélio'],
+  ['AMC', 'Moenda do Amâncio'],
+  ['IRC', 'Bastião de Iracema'],
+  ['FRZ', 'Porteira Ferraz'],
+  ['NRB', 'Vigia de Norberto'],
+  ['ZLM', 'Rancho da Zulmira'],
+  ['BNT', 'Casa do Bento'],
+  ['LSB', 'Tropa do Lisboa'],
+  ['ARC', 'Forte Araçá'],
+  ['PTG', 'Alto Potiguara'],
 ];
 
 /** Usernames fictícios (8–20 caracteres, sem nomes reais, máx. 1 underscore). */
@@ -238,6 +252,20 @@ const BOT_GOVERNORS = [
   'Nyxion_703',
   'Aldric55rz',
   'Drakmor_99',
+  'Belmiro_07',
+  'Jurema88sp',
+  'Tonho99rj',
+  'Bonanca_33',
+  'Aurelio_RJ',
+  'Amancio72x',
+  'Iracema_55',
+  'ChicoFerraz1',
+  'Norberto_84',
+  'Zulmira_63',
+  'VeioBento22',
+  'Major_Lisboa',
+  'Araca_Forte9',
+  'Potiguar_41',
 ];
 
 /** Estado diplomático inicial (determinístico e idêntico no Web e Roblox). */
