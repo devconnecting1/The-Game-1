@@ -27,7 +27,7 @@ import {
 } from './worldMapSpec';
 import { BOT_RULES, botPower, GATHER_RULES, maxGatherTeams } from './gathering';
 import { CASTLE_THEMES, type CastleTier } from './castleTheme';
-import { TROOP_SPECS, type TroopType } from './kingdomState';
+import { TROOP_SPECS, WORLD_UNLOCK_KEEP_LEVEL, type TroopType } from './kingdomState';
 import {
   buildBotCastleProfile,
   buildBotScoutReport,
@@ -163,6 +163,7 @@ return {
 	originX = ${WORLD_ROBLOX_ORIGIN_X},
 	half = ${WORLD_HALF},
 	cameraLimit = ${WORLD_CAMERA_LIMIT},
+	nivelMundo = ${WORLD_UNLOCK_KEEP_LEVEL},
 	chunk = ${WORLD_CHUNK},
 	tile = ${WORLD_TILE},
 	cityLabel = {${CITY_LABEL_HEIGHT.join(',')}},
@@ -2318,8 +2319,54 @@ sairDoMundo = function()
 	refreshButtons()
 end
 
+-- O Mundo abre a partir do Castelo 5; antes disso o botão fica trancado
+local refuseLockedWorld
+do
+	local function worldLocked()
+		return (player:GetAttribute("CasteloNivel") or 1) < DATA.nivelMundo
+	end
+
+	local toastBox = Instance.new("TextLabel")
+	toastBox.AnchorPoint = Vector2.new(1, 1)
+	toastBox.Position = UDim2.new(1, -12, 1, -72)
+	toastBox.Size = UDim2.fromOffset(240, 46)
+	toastBox.BackgroundColor3 = PARCHMENT
+	toastBox.BorderSizePixel = 0
+	toastBox.TextColor3 = Color3.fromRGB(58, 49, 36)
+	toastBox.Font = Enum.Font.GothamBold
+	toastBox.TextSize = 12
+	toastBox.TextWrapped = true
+	toastBox.Visible = false
+	toastBox.Parent = gui
+	corner(toastBox, 10)
+	border(toastBox)
+
+	local function paintOpenBtn()
+		local locked = worldLocked()
+		openBtn.Text = locked and ("Mundo\\nCastelo Nv " .. DATA.nivelMundo) or "Mundo"
+		openBtn.TextSize = locked and 13 or 15
+		openBtn.BackgroundColor3 = locked and Color3.fromRGB(172, 165, 148) or TAN
+		if not locked then toastBox.Visible = false end
+	end
+	player:GetAttributeChangedSignal("CasteloNivel"):Connect(paintOpenBtn)
+	paintOpenBtn()
+
+	local shown = 0
+	refuseLockedWorld = function()
+		if not worldLocked() then return false end
+		shown += 1
+		local id = shown
+		toastBox.Text = "Evolua o Castelo até o Nv " .. DATA.nivelMundo .. " para abrir o Mundo."
+		toastBox.Visible = true
+		task.delay(3, function()
+			if id == shown then toastBox.Visible = false end
+		end)
+		return true
+	end
+end
+
 local function openWorld()
-	if isOpen then return end
+	if isOpen or refuseLockedWorld() then return end
 	Tela.trocar("Saindo para o Mundo...", function()
 		entrarNoMundo(nil)
 	end)

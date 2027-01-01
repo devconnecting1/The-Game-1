@@ -1,6 +1,7 @@
 import { armyPower, botPower, maxGatherTeams } from './gathering';
 import {
   MAX_AFK_SECONDS,
+  isWorldUnlocked,
   PLOT_DEFINITIONS,
   TROOP_SPECS,
   computeResourceRatesPerMinute,
@@ -92,6 +93,7 @@ export function buildAfkRecommendations(
   const activeBuilds = getActiveConstructionCount(state);
   const freeBuilders = Math.max(0, maxBuilders - activeBuilds);
   const keepLv = state.plots.centro?.level ?? 1;
+  const worldOpen = isWorldUnlocked(state);
   const totalTeams = maxGatherTeams(keepLv);
   const activeMarches = (state.marches ?? []).length;
   const idleTeams = Math.max(0, totalTeams - activeMarches);
@@ -178,7 +180,7 @@ export function buildAfkRecommendations(
   }
 
   // 4. Idle gather/attack teams on World Map
-  if (idleTeams > 0 && recs.length < 3) {
+  if (worldOpen && idleTeams > 0 && recs.length < 3) {
     recs.push({
       id: 'idle-teams',
       tone: totalEarned > 0 ? 'tip' : 'good',
@@ -201,7 +203,9 @@ export function buildAfkRecommendations(
         id: 'train-troops',
         tone: 'tip',
         title: `Reforce seu exército (${myPower.toLocaleString('pt-BR')} poder)`,
-        detail: `Você já tem recursos para treinar ${troopName} e enfrentar castelos rivais no Mapa do Mundo.`,
+        detail: worldOpen
+          ? `Você já tem recursos para treinar ${troopName} e enfrentar castelos rivais no Mapa do Mundo.`
+          : `Você já tem recursos para treinar ${troopName} e reforçar a defesa do reino.`,
         actionLabel: 'Treinar tropas',
         actionTarget: 'troops',
       });

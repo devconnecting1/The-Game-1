@@ -721,7 +721,7 @@ export function addKitchen(b: PartBuilder, x: number, z: number, level: number):
 
   // Tier 5: glowing entry lantern awning
   if (tier >= 5) {
-    b.boxOn('KitAwning', x, fy + 4.9, z + 5.75, 5.8, 0.35, 1.5, KPAL.clayDark);
+    b.boxOn('KitAwningRoof', x, fy + 4.9, z + 5.75, 5.8, 0.35, 1.5, KPAL.clayDark);
     for (const sx of [-2.4, 2.4]) {
       b.boxOn('KitLantern', x + sx, fy + 3.8, z + 5.65, 0.55, 0.65, 0.55, [0.82, 0.78, 0.68], 'smoothPlastic', {
         canCollide: false,
@@ -1589,7 +1589,7 @@ export function addSmelter(b: PartBuilder, x: number, z: number, level: number):
     8.4,
     0.95,
     10.4,
-    tier >= 3 ? KPAL.citadelRoofMid : KPAL.steel
+    tier >= 3 ? KPAL.citadelRoofMid : KPAL.shingleMid
   );
 }
 
@@ -1604,10 +1604,11 @@ export function addBarracks(b: PartBuilder, x: number, z: number, level: number)
   const stoneTrim = tier >= 3 ? KPAL.stoneDeep : KPAL.stoneDark;
   const wallFloor1 = tier >= 4 ? KPAL.stoneLight : KPAL.plaster;
   const wallFloor2 = tier >= 3 ? KPAL.stoneLight : KPAL.plaster;
+  // Cores de telhado do KPAL em todos os estágios: só assim o tema do Castelo pinta o Quartel
   const roofA =
-    tier >= 4 ? KPAL.citadelRoofMid : tier >= 2 ? KPAL.citadelRoofLight : KPAL.royalBlueLight;
+    tier >= 4 ? KPAL.citadelRoofMid : tier >= 2 ? KPAL.citadelRoofLight : KPAL.thatchBright;
   const roofB =
-    tier >= 4 ? KPAL.citadelRoofDark : tier >= 2 ? KPAL.citadelRoofMid : KPAL.royalBlue;
+    tier >= 4 ? KPAL.citadelRoofDark : tier >= 2 ? KPAL.citadelRoofMid : KPAL.thatchDark;
   const accentMetal = tier >= 5 ? KPAL.goldBright : tier >= 3 ? KPAL.gold : KPAL.steelLight;
 
   // === RAISED FORTIFIED FOUNDATION & FRONT TRAINING YARD (21.6 x 17.6 footprint) ===
@@ -1781,7 +1782,7 @@ export function addBarracks(b: PartBuilder, x: number, z: number, level: number)
   }
   // Royal flagpole & banner atop watchtower
   b.boxOn('BarPole', x, merY + 0.2, towZ, 0.32, 3.6, 0.32, KPAL.oakDark);
-  b.boxOn('BarFlag', x + 1.15, merY + 2.35, towZ, 2.2, 1.25, 0.16, tier >= 4 ? KPAL.goldBright : KPAL.royalBlueLight);
+  b.boxOn('BarFlagA', x + 1.15, merY + 2.35, towZ, 2.2, 1.25, 0.16, KPAL.royalBlueLight);
   if (tier >= 5) {
     b.boxOn('BarFinial', x, merY + 3.8, towZ, 0.85, 0.85, 0.85, KPAL.goldBright);
   }
@@ -2543,7 +2544,7 @@ function addLeaderboardMonument(b: PartBuilder, x: number, z: number, level: num
   b.boxOn('LeaderPedestalBase', x, baseY + 1.34, z - 1.2, 4.4, 1.4, 4.0, KPAL.stoneDeep);
   b.boxOn('LeaderPedestalTrim', x, baseY + 2.74, z - 1.2, 4.8, 0.42, 4.4, accentCol);
   b.boxOn('LeaderObelisk', x, baseY + 3.16, z - 1.2, 2.6, spireH, 2.6, KPAL.stoneLight);
-  b.boxOn('LeaderObeliskBand', x, baseY + 3.16 + spireH * 0.48, z - 1.2, 2.9, 0.48, 2.9, roofCol);
+  b.boxOn('LeaderObeliskRoofBand', x, baseY + 3.16 + spireH * 0.48, z - 1.2, 2.9, 0.48, 2.9, roofCol);
   b.boxOn('LeaderObeliskCap', x, baseY + 3.16 + spireH, z - 1.2, 3.0, 0.6, 3.0, accentCol);
   b.boxOn('LeaderFinial', x, baseY + 3.76 + spireH, z - 1.2, 1.15, 1.8, 1.15, KPAL.goldBright);
 
@@ -2571,7 +2572,7 @@ function addLeaderboardMonument(b: PartBuilder, x: number, z: number, level: num
     b.boxOn('LeaderPostR', px + 1.55, baseY + 1.34, pz, 0.55, 5.2, 0.72, KPAL.stoneDeep);
     b.boxOn('LeaderBoardFrame', px, baseY + 2.0, pz, 3.3, 4.1, 0.58, KPAL.oakDark);
     b.boxOn('LeaderBoardSlate', px, baseY + 2.35, pz + 0.08, 2.7, 3.4, 0.52, KPAL.stoneDeep);
-    b.boxOn('LeaderBoardCap', px, baseY + 6.1, pz, 4.1, 0.55, 1.05, roofCol);
+    b.boxOn('LeaderBoardRoof', px, baseY + 6.1, pz, 4.1, 0.55, 1.05, roofCol);
     // Gold/silver/bronze carved ranking strips
     b.boxOn('LeaderRow1', px, baseY + 4.8, pz + 0.36, 2.2, 0.42, 0.14, KPAL.goldBright);
     b.boxOn('LeaderRow2', px, baseY + 4.05, pz + 0.36, 1.95, 0.38, 0.14, KPAL.stoneLight);
@@ -2735,7 +2736,7 @@ function addAllianceHall(b: PartBuilder, x: number, z: number, level: number): v
     b.boxOn('AliancaBaluster', x + i * 1.25, y2top, cz + 7.55, 0.2, 0.96, 0.2, KPAL.stoneLight);
   }
   // Upper balcony cornice awning (high enough so interior war room stays bright & open)
-  b.boxOn('AliancaBalcAwning', x, roofBaseY - 0.25, cz + 6.25, 7.2, 0.45, 2.1, roofCol);
+  b.boxOn('AliancaBalcRoof', x, roofBaseY - 0.25, cz + 6.25, 7.2, 0.45, 2.1, roofCol);
 
   // Corner stone buttresses rising cleanly across both floors to roof eaves
   for (const sx of [-1, 1]) {
@@ -2769,7 +2770,7 @@ function addAllianceHall(b: PartBuilder, x: number, z: number, level: number): v
     for (const side of [-1, 1]) {
       const tx = x + side * 7.2;
       b.boxOn('AliancaTurret', tx, roofBaseY + 0.72, cz - 4.4, 2.6, 5.2, 2.6, KPAL.stoneLight);
-      b.boxOn('AliancaTurretCap', tx, roofBaseY + 5.92, cz - 4.4, 3.2, 1.15, 3.2, roofCol);
+      b.boxOn('AliancaTurretRoof', tx, roofBaseY + 5.92, cz - 4.4, 3.2, 1.15, 3.2, roofCol);
       b.boxOn('AliancaTurretFinial', tx, roofBaseY + 7.07, cz - 4.4, 0.7, 1.4, 0.7, KPAL.goldBright);
     }
   }

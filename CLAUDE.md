@@ -60,6 +60,10 @@ Visual (pedido do dono):
 - Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
   Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
   Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.
+- Mapa do Mundo: abre no Castelo 5 (`WORLD_UNLOCK_KEEP_LEVEL`, `kingdomState.ts`). O botão fica
+  trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
+- Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
+  bandeira) em todos os estágios; senão o tema do Castelo não pinta.
 - O cenário e as manchas do chão do Mundo vão em módulos numerados, por causa do limite de
   200 mil caracteres por script.
 - O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
