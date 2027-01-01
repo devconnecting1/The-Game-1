@@ -39,6 +39,9 @@ import {
   WORLD_CAMERA_LIMIT,
   WORLD_MIST_FULL,
   WORLD_MIST_START,
+  WORLD_TILE,
+  WORLD_HALF,
+  WORLD_TOUCH_SKIP,
   type WorldPart,
   type WorldPlace,
   type PropInstance,
@@ -102,6 +105,12 @@ const CAMERA_MAX_DIST = 300;
 const RENDER_CELL = 256;
 /** Quadrados a até esta distância do centro da câmera ficam montados. */
 const VIEW_RANGE = 520;
+/** Placas de nível só dos lugares a até esta distância: o mapa tem centenas. */
+const LABEL_RANGE = 700;
+/** Quadrados que saíram da tela e ficam prontos para voltar (menos no toque, por memória). */
+const KEPT_CELLS = { touch: 4, mouse: 10 };
+/** Na web o jogador é sempre o da vaga 1 (o centro), então o lote dela não aparece. */
+const OWN_SLOT_ID = 'vaga-1';
 
 /** 75 → "1:15". */
 function clockText(ms: number): string {
@@ -206,7 +215,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   );
   const [activeModal, setActiveModal] = useState<'profile' | 'scout' | 'bonuses' | 'visuals' | null>(null);
   const [social, setSocial] = useState(() => loadWorldSocialPrefs());
-  const [view, setView] = useState({ x: 600, y: 600, region: REGION_NAMES.campo });
+  const [view, setView] = useState({ ...getWorldCoords(0, 0), region: REGION_NAMES.campo });
 
   useEffect(() => {
     onClockUpdateRef.current = onClockUpdate;
@@ -393,11 +402,22 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const isBase = (p: ScenePartSpec) => p.name.startsWith('ValleyFloorMundo');
     for (const part of map.ground) if (!isBase(part)) cellAt(part.position[0], part.position[2]).ground.push(part);
     for (const prop of map.landmarks) cellAt(prop.x, prop.z).props.push(prop);
-    for (const prop of map.props) cellAt(prop.x, prop.z).props.push(prop);
+    // Celular e tablet não montam o chão miúdo, como no Roblox
+    for (const prop of map.props) {
+      if (!coarse || !WORLD_TOUCH_SKIP.includes(prop.prefab)) cellAt(prop.x, prop.z).props.push(prop);
+    }
     // O seu reino (lugar 0) fica à parte: muda quando o nível do Castelo sobe
-    for (const place of map.places.slice(1)) cellAt(place.x, place.z).places.push(place);
+    for (const place of map.places.slice(1)) {
+      if (place.id !== OWN_SLOT_ID) cellAt(place.x, place.z).places.push(place);
+    }
     const baseMeshes = buildMeshes(map.ground.filter(isBase));
     const shown = new Map<string, THREE.InstancedMesh[]>();
+    // Saiu da tela: fica escondido um tempo, para não montar de novo ao voltar
+    const kept = new Map<string, THREE.InstancedMesh[]>();
+    const keptLimit = coarse ? KEPT_CELLS.touch : KEPT_CELLS.mouse;
+    const setVisible = (list: THREE.InstancedMesh[], visible: boolean) => {
+      for (const mesh of list) mesh.visible = visible;
+    };
     const drop = (list: THREE.InstancedMesh[]) => {
       scene.remove(...list);
       list.forEach((m) => m.dispose());
@@ -412,6 +432,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         .filter((key) => !shown.has(key) && distance(key) < VIEW_RANGE)
         .sort((a, b) => distance(a) - distance(b));
       for (const key of missing.slice(0, budget)) {
+        const saved = kept.get(key);
+        if (saved) {
+          kept.delete(key);
+          setVisible(saved, true);
+          shown.set(key, saved);
+          continue;
+        }
         const cell = cells.get(key)!;
         shown.set(
           key,
@@ -424,8 +451,14 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       }
       for (const [key, list] of shown) {
         if (distance(key) < VIEW_RANGE + RENDER_CELL) continue;
-        drop(list);
+        setVisible(list, false);
+        kept.set(key, list);
         shown.delete(key);
+      }
+      for (const [key, list] of kept) {
+        if (kept.size <= keptLimit) break;
+        drop(list);
+        kept.delete(key);
       }
     };
     streamCells(controls.target.x, controls.target.z, Infinity);
@@ -606,6 +639,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       let best: WorldPlace | null = null;
       let bestDist = Infinity;
       for (const place of map.places) {
+        if (place.id === OWN_SLOT_ID) continue;
         const dist = Math.hypot(place.x - hit.x, place.z - hit.z);
         const reach = place.kind === 'cidade' || place.kind === 'bot' ? 24 : 15;
         if (dist < reach && dist < bestDist) {
@@ -687,7 +721,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       controls.dispose();
       for (const key of [...teams.keys()]) removeTeam(key);
       pathMat.dispose();
-      [...baseMeshes, ...[...shown.values()].flat(), ...cityMeshes].forEach((m) => m.dispose());
+      [...baseMeshes, ...[...shown.values(), ...kept.values()].flat(), ...cityMeshes].forEach((m) => m.dispose());
       Object.values(shapes).forEach((g) => g.dispose());
       [toonMat, windowMat, fireMat, inkMat, ramp].forEach((d) => d.dispose());
       worldClouds.dispose();
@@ -737,6 +771,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   };
 
   const botPlaces = map.places.filter((p) => p.kind === 'bot');
+  const viewX = view.x * WORLD_TILE - WORLD_HALF;
+  const viewZ = view.y * WORLD_TILE - WORLD_HALF;
+  const labelPlaces = map.places.filter(
+    (p) =>
+      p.id !== OWN_SLOT_ID &&
+      (p.kind === 'cidade' || (Math.abs(p.x - viewX) < LABEL_RANGE && Math.abs(p.z - viewZ) < LABEL_RANGE))
+  );
 
   const selectedRelation =
     selected?.kind === 'bot'
@@ -815,7 +856,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
       {/* Placas de nível de cada lugar */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {map.places.map((place) => {
+        {labelPlaces.map((place) => {
           const isBot = place.kind === 'bot';
           const botName = isBot ? getBotUsername(place) : null;
           const rel = isBot
@@ -834,7 +875,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
                 setActiveModal(null);
                 setSelected(place);
               }}
-              aria-label={`${botName ?? place.name ?? PLACE_INFO[place.kind].name}, nível ${place.kind === 'cidade' ? cityLevel : place.level}${relStyle ? `, ${relStyle.label}` : ''}`}
+              aria-label={`${botName ?? place.name ?? PLACE_INFO[place.kind].name}${place.kind === 'vaga' ? '' : `, nível ${place.kind === 'cidade' ? cityLevel : place.level}`}${relStyle ? `, ${relStyle.label}` : ''}`}
               style={{ display: 'none' }}
               className="absolute left-0 top-0 items-center gap-1 pointer-events-auto cursor-pointer"
             >
@@ -855,7 +896,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
                     : undefined
                 }
               >
-                {place.kind === 'cidade' ? cityLevel : place.level}
+                {place.kind === 'cidade' ? cityLevel : place.kind === 'vaga' ? 'Livre' : place.level}
               </span>
               {social.favorites.includes(place.id) && (
                 <span
@@ -946,12 +987,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           </header>
           <div className="px-3 py-2 text-[11px] font-bold leading-snug">
             <p className="font-black">
-              Nível {selected.level} · X:{coords.x} Y:{coords.y}
+              {selected.kind === 'vaga' ? '' : `Nível ${selected.level} · `}X:{coords.x} Y:{coords.y}
             </p>
             <p>{info.description}</p>
             {isGatherKind(selected.kind) ? (
               renderGather(selected, selected.kind)
-            ) : (
+            ) : selected.kind === 'vaga' ? null : (
               <p className="mt-1 text-[#7e5410]">Aqui ainda não dá para atacar.</p>
             )}
           </div>

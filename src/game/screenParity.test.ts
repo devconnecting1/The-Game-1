@@ -91,6 +91,8 @@ test('os jogadores do servidor aparecem no Mundo e o servidor decide o ataque', 
   assert.ok(world.includes('IsFriendsWith'), 'sem amigo em amarelo');
   const gather = buildGatherServerLuau();
   assert.ok(gather.includes('player:SetAttribute("MundoLugar", spot)'));
-  assert.ok(gather.includes('local alvo = isBot and ownerOf(placeId, player) or nil'));
+  assert.ok(gather.includes('local alvo = place.kind == "vaga" and ownerOf(placeId, player) or nil'));
+  assert.ok(gather.includes('"vaga-1", "vaga-2"') && gather.includes('"vaga-12" }'), 'são 12 vagas');
+  assert.ok(world.includes('function Casa.sync()'), 'o meu Castelo não vai para a minha vaga');
   assert.ok(gather.includes('theirs.shield = time + ATTACK.escudo'));
 });

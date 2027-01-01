@@ -11,7 +11,7 @@ import { getVisualTier } from './kingdomState';
 import { hash2, hex, KPAL, PartBuilder, type RGB, type ScenePartSpec } from './sceneTypes';
 
 /** Área que dá para explorar: de -WORLD_HALF a +WORLD_HALF em X e Z (studs). */
-export const WORLD_HALF = 2400;
+export const WORLD_HALF = 3200;
 /** Metade do chão (vai além da área explorável para a câmera nunca ver o vazio). */
 export const WORLD_GROUND_HALF = WORLD_HALF + 224;
 /** Até onde o centro da câmera pode ir. */
@@ -24,8 +24,28 @@ export const WORLD_MIST_START = WORLD_HALF - 100;
 export const WORLD_MIST_FULL = WORLD_HALF + 70;
 /** Lado do bloco que o Roblox carrega e descarrega conforme a câmera anda. */
 export const WORLD_CHUNK = 128;
-/** Studs por unidade de coordenada mostrada na tela (o Castelo fica em X:600 Y:600). */
+/** Studs por unidade de coordenada mostrada na tela (o centro fica em X:800 Y:800). */
 export const WORLD_TILE = 4;
+
+/**
+ * Lugares dos jogadores: um por vaga do servidor, nos mesmos pontos para todos.
+ * A vaga 1 é o centro (a da web, que não tem outros jogadores).
+ */
+export const PLAYER_SLOTS: Array<[number, number]> = [
+  [0, 0],
+  // anel de dentro
+  [1175, 428], [-44, 1249], [-1202, 345], [-699, -1036], [770, -985],
+  // anel de fora
+  [1543, 1838], [-821, 2255], [-2364, 417], [-1543, -1838], [821, -2255], [2364, -417],
+];
+/** Quantos jogadores cabem num mesmo Mundo. */
+export const WORLD_PLAYERS = PLAYER_SLOTS.length;
+
+/**
+ * Chão reaproveitado: em vez de guardar cada árvore do mapa, há alguns blocos prontos por
+ * região, e cada bloco do mapa usa um deles, girado, sem o que ficaria em cima de algo fixo.
+ */
+export const WORLD_TILE_VARIANTS = 8;
 
 /** Pinheiros: formato e tom de verde (veja pineTrees.ts). */
 export type PineKey = `pinheiro_${PineShape}_${PineTone}`;
@@ -67,7 +87,10 @@ export type PrefabKey =
   | 'anta'
   | 'queixada'
   | 'loboGuara'
-  | 'onca';
+  | 'onca'
+  | 'lote'
+  | 'manchaMata'
+  | 'manchaMataG';
 
 export type PlaceKind =
   | 'cidade'
@@ -79,13 +102,18 @@ export type PlaceKind =
   | 'queixada'
   | 'loboGuara'
   | 'onca'
-  | 'bot';
+  | 'bot'
+  | 'vaga';
 
 /** Peça do mundo: além das formas da cena, o canto inclinado (CornerWedgePart). */
 export type WorldPart = ScenePartSpec & { corner?: boolean; miudeza?: boolean };
 
 /** Detalhes miúdos do chão: sem contorno (viraria risco preto) e sem sombra. */
-export const WORLD_MIUDEZAS: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo'];
+export const WORLD_MIUDEZAS: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo', 'manchaMata', 'manchaMataG'];
+/** O que celular e tablet não montam (a vila já tira o capim miúdo nesses aparelhos). */
+export const WORLD_TOUCH_SKIP: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo'];
+/** Manchas escuras das matas: são chão. */
+const isGroundPatch = (prefab: PrefabKey) => prefab === 'manchaMata' || prefab === 'manchaMataG';
 
 export interface PropInstance {
   prefab: PrefabKey;
@@ -107,6 +135,17 @@ export interface WorldPlace {
   name?: string;
 }
 
+export interface WorldBlock {
+  cx: number;
+  cz: number;
+  /** Índice em `tiles`. */
+  tile: number;
+  /** Quartos de volta (0 a 3). */
+  turn: number;
+  /** Índices do bloco pronto que ficam de fora aqui, em ordem. */
+  removed: number[];
+}
+
 export interface WorldMap {
   /** Chão e manchas de terreno: sempre carregados. */
   ground: ScenePartSpec[];
@@ -114,6 +153,10 @@ export interface WorldMap {
   landmarks: PropInstance[];
   /** Árvores, pedras, caminhos: carregados por bloco. */
   props: PropInstance[];
+  /** Os blocos prontos (posições a partir do centro do bloco). */
+  tiles: PropInstance[][];
+  /** Qual bloco pronto cada bloco do mapa usa; `props` é a soma deles. */
+  blocks: WorldBlock[];
   /** Cidade, recursos, ruínas e criaturas: carregados por bloco, com placa de nível. */
   places: WorldPlace[];
 }
@@ -129,6 +172,7 @@ export const PLACE_INFO: Record<PlaceKind, { name: string; description: string }
   loboGuara: { name: 'Lobo-guará', description: 'Caçador solitário do cerrado.' },
   onca: { name: 'Onça-pintada', description: 'A fera mais forte destas terras.' },
   bot: { name: 'Base inimiga', description: 'Base inimiga (Bot).' },
+  vaga: { name: 'Lote livre', description: 'Um jogador do servidor aparece aqui quando entrar.' },
 };
 
 export type RegionId = 'campo' | 'serra' | 'mata' | 'cerrado' | 'chapada';
@@ -701,6 +745,28 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
     windowRow(b, [-6.2, 6.2], 10, 3.05);
     windowRow(b, [-3.8, 0, 3.8], 21, 1.25);
   },
+  // Lote de um jogador que ainda não entrou: terra batida cercada de estacas
+  lote(b) {
+    block(b, 'LoteChao', 0, -0.35, 0, 20, 0.6, 20, KPAL.pathBase, 0.1);
+    for (const x of [-9, 9]) {
+      for (const z of [-9, 9]) block(b, 'Estaca', x, 0, z, 0.9, 3.2, 0.9, KPAL.oakMid);
+      block(b, 'Corda', x, 2.2, 0, 0.3, 0.3, 17, KPAL.thatchBright);
+    }
+    block(b, 'Corda', 0, 2.2, -9, 17, 0.3, 0.3, KPAL.thatchBright);
+    flag(b, 0, 0, 0, 7, KPAL.plaster);
+  },
+  manchaMata(b) {
+    b.box('ValleyFloorMancha', 0, 0.07, 0, 50, 0.1, 50, KPAL.grassForest, 'smoothPlastic', {
+      shape: 'cylinder',
+      canCollide: false,
+    });
+  },
+  manchaMataG(b) {
+    b.box('ValleyFloorMancha', 0, 0.07, 0, 62, 0.1, 62, KPAL.grassForest, 'smoothPlastic', {
+      shape: 'cylinder',
+      canCollide: false,
+    });
+  },
   ruina(b) {
     block(b, 'Ruina', -4, 0, -3, 7, 5.4, 2, KPAL.stoneMid);
     block(b, 'Ruina', -6.4, 5.4, -3, 2.2, 2.2, 2, KPAL.stoneLight);
@@ -899,6 +965,7 @@ export const PLACE_SCALE: Record<PlaceKind, number> = {
   loboGuara: 1.25,
   onca: 1.3,
   bot: 0.85,
+  vaga: 1,
 };
 
 /** Altura da placa de nível acima do chão. */
@@ -913,6 +980,7 @@ export const PLACE_LABEL_HEIGHT: Record<PlaceKind, number> = {
   loboGuara: 15,
   onca: 12,
   bot: 17, // cresce com o castelo da base: use placeLabelHeight
+  vaga: 10,
 };
 
 /** Altura da placa do seu reino em cada uma das cinco versões. */
@@ -931,7 +999,9 @@ export function placeInstance(place: WorldPlace, cityLevel: number): PropInstanc
         ? `cidade${cityTier(cityLevel)}`
         : place.kind === 'bot'
           ? `bot${cityTier(place.level)}`
-          : place.kind,
+          : place.kind === 'vaga'
+            ? 'lote'
+            : place.kind,
     x: place.x,
     z: place.z,
     yaw: place.yaw,
@@ -1061,8 +1131,13 @@ class KeepGrid {
 const PLACE_RADIUS = 18;
 const CITY_RADIUS = 34;
 const BOT_RADIUS = 30;
+const SLOT_RADIUS = 60;
 
-/** Bases Bot fixas: quanto mais longe do seu Castelo, maior o nível. */
+/**
+ * Bases Bot fixas. As dez primeiras cercam o centro; cada outra vaga de jogador tem uma
+ * fácil e uma forte por perto, para ninguém começar longe de tudo; as quatro dos cantos
+ * são as mais fortes.
+ */
 const BOT_BASES: Array<[string, number, number, number]> = [
   // nome, x, z, nível
   ['Toca do Gavião', 130, -12, 2],
@@ -1075,21 +1150,35 @@ const BOT_BASES: Array<[string, number, number, number]> = [
   ['Cidadela da Serra Negra', 180, -540, 19],
   ['Fortaleza do Capitão Severino', -300, 560, 22],
   ['Trono do Rei Vermelho', 540, -470, 25],
-  // Nas terras novas: mais longe, mais fortes
-  ['Arraial do Sargento Belmiro', -900, -80, 13],
-  ['Vigia da Dona Jurema', 880, 420, 14],
-  ['Curral do Compadre Tonho', 120, -1020, 15],
-  ['Torre da Capitã Bonança', -620, 880, 16],
-  ['Sítio do Mestre Aurélio', 1050, -500, 17],
-  ['Engenho do Amâncio', -200, 1250, 18],
-  ['Bastião da Comandante Iracema', -1200, -620, 19],
-  ['Porteira do Chico Ferraz', 1380, 380, 20],
-  ['Mirante do Cabo Norberto', 620, 1400, 21],
-  ['Rancho da Tia Zulmira', -1600, 420, 22],
-  ['Casarão do Velho Bento', 300, -1750, 23],
-  ['Cruzeiro do Major Lisboa', -1350, -1400, 24],
-  ['Forte do Araçá', 1750, -1150, 25],
-  ['Alto da Potiguara', 1500, 1650, 25],
+  // Anel de dentro: uma fácil e uma forte por vaga
+  ['Arraial do Sargento Belmiro', 1385, 330, 2],
+  ['Vigia da Dona Jurema', 1100, 770, 11],
+  ['Curral do Compadre Tonho', -260, 1330, 3],
+  ['Torre da Capitã Bonança', 300, 1450, 13],
+  ['Sítio do Mestre Aurélio', -1370, 190, 4],
+  ['Engenho do Amâncio', -1350, 690, 15],
+  ['Bastião da Comandante Iracema', -560, -1210, 5],
+  ['Porteira do Chico Ferraz', -1060, -1130, 12],
+  ['Mirante do Cabo Norberto', 990, -960, 6],
+  ['Rancho da Tia Zulmira', 700, -1360, 14],
+  // Anel de fora
+  ['Casarão do Velho Bento', 1760, 1760, 2],
+  ['Cruzeiro do Major Lisboa', 1240, 2090, 16],
+  ['Forte do Araçá', -590, 2300, 3],
+  ['Alto da Potiguara', -1200, 2160, 17],
+  ['Paiol do Juvenal', -2350, 650, 4],
+  ['Sentinela da Rosa', -2420, 20, 19],
+  ['Cercado do Mané Pitanga', -1760, -1730, 5],
+  ['Bivaque da Dandara', -1230, -2130, 21],
+  ['Chácara do Nhô Quim', 590, -2300, 6],
+  ['Casebre do Tião Lenhador', 1200, -2140, 18],
+  ['Torreão da Marquesa Aurora', 2360, -660, 3],
+  ['Posto do Cabo Januário', 2420, -20, 20],
+  // Cantos: as mais fortes
+  ['Reduto do Joca Peixoto', 2650, 2500, 23],
+  ['Atalaia da Lia Andrade', -2600, 2550, 24],
+  ['Fortaleza da Duquesa Jandira', -2700, -2500, 25],
+  ['Cidadela do Imperador Ubirajara', 2600, -2550, 25],
 ];
 
 /** Primeira tela ao abrir o Mundo, montada à mão em volta do Castelo. */
@@ -1147,11 +1236,7 @@ function levelAt(x: number, z: number, kind: PlaceKind, r: number): number {
   return Math.max(min, Math.min(max, base));
 }
 
-function buildGround(
-  places: WorldPlace[],
-  landmarks: PropInstance[],
-  groves: Array<[number, number]>
-): ScenePartSpec[] {
+function buildGround(places: WorldPlace[], landmarks: PropInstance[]): ScenePartSpec[] {
   const b = new PartBuilder();
   // Uma peça do Roblox vai até 2048 studs: o chão é feito de ladrilhos
   const side = WORLD_GROUND_HALF * 2;
@@ -1213,8 +1298,6 @@ function buildGround(
     spot(x, z, d, 0.12, KPAL.grassForest);
     spot(x + Math.cos(a) * d * 0.4, z + Math.sin(a) * d * 0.4, d * 0.66, 0.12, KPAL.grassForest);
   };
-  // Um disco só por mata: o arquivo de dados do Roblox tem limite de tamanho
-  for (const [x, z] of groves) spot(x, z, 46 + hash2(Math.round(x), Math.round(z), 17) * 18, 0.12, KPAL.grassForest);
   for (const m of landmarks) {
     const radius = MOUNTAIN_RADIUS[m.prefab as MountainKey];
     if (radius) lobed(m.x, m.z, radius * m.scale * 2 + 12);
@@ -1248,8 +1331,12 @@ function clearOfSolids(props: PropInstance[], landmarks: PropInstance[], places:
     }
     near.push({ x: instance.x, z: instance.z, r: radius });
   }
+  // A mancha de mata é bem mais larga que uma árvore, e a conta a trata como quadrado (os
+  // cantos vão até 44): confere de mais longe
   return props.filter(
-    (prop) => near.isFree(prop.x, prop.z, 16) || !placePrefab(prop).some((part) => fixed.hit(toSolid(part)))
+    (prop) =>
+      near.isFree(prop.x, prop.z, isGroundPatch(prop.prefab) ? 46 : 16) ||
+      !placePrefab(prop).some((part) => fixed.hit(toSolid(part)))
   );
 }
 
@@ -1271,6 +1358,13 @@ export function buildWorldMap(): WorldMap {
   };
 
   for (const [kind, x, z, level] of STARTER_PLACES) addPlace(kind, x, z, level);
+  // As outras vagas também ficam livres e ganham roça, garimpo e caça por perto
+  for (const [sx, sz] of PLAYER_SLOTS.slice(1)) {
+    keep.push({ x: sx, z: sz, r: SLOT_RADIUS });
+    addPlace('roca', sx - 104, sz - 18, 1);
+    addPlace('garimpo', sx + 112, sz + 40, 1);
+    addPlace('anta', sx - 62, sz + 82, 1);
+  }
 
   // Montanhas: as da primeira tela, algumas no interior e o anel que fecha o mapa
   const addMountain = (prefab: MountainKey, x: number, z: number, scale: number) => {
@@ -1280,11 +1374,12 @@ export function buildWorldMap(): WorldMap {
   };
   for (const [prefab, x, z, s] of STARTER_MOUNTAINS) addMountain(prefab, x, z, s);
 
-  const peaks = Math.ceil((WORLD_HALF - 100) / 210);
+  const peakStep = 260;
+  const peaks = Math.ceil((WORLD_HALF - 100) / peakStep);
   for (let i = -peaks; i <= peaks; i++) {
     for (let j = -peaks; j <= peaks; j++) {
-      const x = i * 210 + (hash2(i, j, 41) - 0.5) * 130;
-      const z = j * 210 + (hash2(i, j, 42) - 0.5) * 130;
+      const x = i * peakStep + (hash2(i, j, 41) - 0.5) * 160;
+      const z = j * peakStep + (hash2(i, j, 42) - 0.5) * 160;
       if (Math.hypot(x, z) < 250 || Math.abs(x) > WORLD_HALF - 100 || Math.abs(z) > WORLD_HALF - 100) continue;
       const rocky = getRegion(x, z) === 'serra';
       if (hash2(i, j, 43) > (rocky ? 0.9 : 0.45)) continue;
@@ -1342,7 +1437,7 @@ export function buildWorldMap(): WorldMap {
   }
 
   // Fora do miolo antigo: células maiores. Entram depois, para os ids já salvos não mudarem
-  const outer = 240;
+  const outer = 320;
   const reach = Math.ceil((WORLD_HALF - 140) / outer);
   for (let i = -reach; i <= reach; i++) {
     for (let j = -reach; j <= reach; j++) {
@@ -1361,7 +1456,8 @@ export function buildWorldMap(): WorldMap {
   for (let i = landmarks.length - 1; i >= 0; i--) {
     const m = landmarks[i];
     const radius = MOUNTAIN_RADIUS[m.prefab as MountainKey] * m.scale + BOT_RADIUS;
-    if (BOT_BASES.some(([, x, z]) => Math.hypot(m.x - x, m.z - z) < radius)) landmarks.splice(i, 1);
+    const nearSlot = PLAYER_SLOTS.slice(1).some(([x, z]) => Math.hypot(m.x - x, m.z - z) < radius + 30);
+    if (nearSlot || BOT_BASES.some(([, x, z]) => Math.hypot(m.x - x, m.z - z) < radius)) landmarks.splice(i, 1);
   }
   for (let i = places.length - 1; i > 0; i--) {
     const p = places[i];
@@ -1375,15 +1471,75 @@ export function buildWorldMap(): WorldMap {
     places.push({ id: `bot-${i + 1}`, kind: 'bot', name, level, x, z, yaw });
     keep.push({ x, z, r: BOT_RADIUS });
   });
+  // A vaga de quem está olhando fica escondida: ali vai o próprio Castelo
+  PLAYER_SLOTS.forEach(([x, z], i) => {
+    places.push({ id: `vaga-${i + 1}`, kind: 'vaga', level: 1, x, z, yaw: 0 });
+  });
 
-  // Vegetação e pedras, bloco por bloco
+  // Vegetação e pedras: cada bloco do mapa usa um bloco pronto da sua região, girado, e
+  // tira o que ficaria em cima de montanha, base, vaga ou lugar
+  const tiles = buildTiles();
   const edge = Math.ceil((WORLD_HALF - 40) / WORLD_CHUNK);
-  const scatter = (prefab: PrefabKey, x: number, z: number, radius: number, seed: number) => {
-    if (Math.abs(x) > WORLD_HALF - 44 || Math.abs(z) > WORLD_HALF - 44 || !keep.isFree(x, z, radius)) return;
-    const yaw = hash2(Math.round(x), Math.round(z), seed) * Math.PI * 2;
+  const limit = WORLD_HALF - 44;
+  const candidates: Array<{ block: WorldBlock; prop: PropInstance; index: number }> = [];
+  const blocks: WorldBlock[] = [];
+  for (let cx = -edge; cx < edge; cx++) {
+    for (let cz = -edge; cz < edge; cz++) {
+      const region = getRegion((cx + 0.5) * WORLD_CHUNK, (cz + 0.5) * WORLD_CHUNK);
+      const tile =
+        REGION_IDS.indexOf(region) * WORLD_TILE_VARIANTS + Math.floor(hash2(cx, cz, 171) * WORLD_TILE_VARIANTS);
+      const block: WorldBlock = { cx, cz, tile, turn: Math.floor(hash2(cx, cz, 172) * 4), removed: [] };
+      blocks.push(block);
+      expandBlock(tiles[tile], block).forEach((prop, index) => {
+        const ground = isGroundPatch(prop.prefab);
+        const out = ground ? WORLD_HALF - 120 : limit;
+        if (
+          Math.abs(prop.x) > out ||
+          Math.abs(prop.z) > out ||
+          (!ground && !keep.isFree(prop.x, prop.z, propRadius(prop.prefab)))
+        ) {
+          block.removed.push(index);
+        } else {
+          candidates.push({ block, prop, index });
+        }
+      });
+    }
+  }
+  const clear = new Set(clearOfSolids(candidates.map((c) => c.prop), landmarks, places));
+  for (const { block, prop, index } of candidates) {
+    if (clear.has(prop)) props.push(prop);
+    else block.removed.push(index);
+  }
+  for (const block of blocks) block.removed.sort((a, b) => a - b);
+
+  return { ground: buildGround(places, landmarks), landmarks, props, places, tiles, blocks };
+}
+
+const REGION_IDS = Object.keys(WOODS) as RegionId[];
+
+/** Espaço que o modelo pede em volta para não encostar em algo fixo. */
+function propRadius(prefab: PrefabKey): number {
+  if (prefab.startsWith('pinheiro_')) return 5;
+  return prefab === 'pedrao' ? 7 : prefab === 'tronco' ? 4 : 2;
+}
+
+/** Um bloco pronto de uma região, com as posições a partir do centro do bloco. */
+function buildTile(region: RegionId, variant: number): PropInstance[] {
+  const wood = WOODS[region];
+  const props: PropInstance[] = [];
+  const keep = new KeepGrid();
+  const sx = REGION_IDS.indexOf(region) * 101 + variant;
+  const sz = variant * 53 + REGION_IDS.indexOf(region) * 7;
+  const half = WORLD_CHUNK / 2;
+  /** Margem para a árvore não entrar no bloco vizinho. */
+  const inner = half - 3;
+
+  const add = (prefab: PrefabKey, x: number, z: number, radius: number, seed: number, tree: boolean) => {
+    if (Math.abs(x) > inner || Math.abs(z) > inner || !keep.isFree(x, z, radius)) return;
+    const yaw = hash2(Math.round(x * 7) + sx, Math.round(z * 7) + sz, seed) * Math.PI * 2;
     // Detalhes de chão um pouco maiores, para aparecerem na vista de cima
     const boost = prefab.startsWith('pinheiro_') || prefab === 'pedrao' ? 1 : 1.25;
-    const scale = (0.85 + hash2(Math.round(x), Math.round(z), seed + 1) * 0.35) * boost;
+    const scale = (0.85 + hash2(Math.round(x * 7) + sx, Math.round(z * 7) + sz, seed + 1) * 0.35) * boost;
     props.push({
       prefab,
       x: Math.round(x * 10) / 10,
@@ -1391,66 +1547,77 @@ export function buildWorldMap(): WorldMap {
       yaw: Math.round(yaw * 10) / 10,
       scale: Math.round(scale * 20) / 20,
     });
+    if (tree) keep.push({ x, z, r: 2.4 });
   };
 
   const pick = <T,>(list: readonly T[], r: number): T => list[Math.floor(r * list.length) % list.length];
-  const pine = (region: RegionId, shapeRoll: number, toneRoll: number): PineKey =>
-    `pinheiro_${pick(WOODS[region].shapes, shapeRoll)}_${pick(WOODS[region].tones, toneRoll)}`;
+  const pine = (shapeRoll: number, toneRoll: number): PineKey =>
+    `pinheiro_${pick(wood.shapes, shapeRoll)}_${pick(wood.tones, toneRoll)}`;
 
   /** Espalha em grade sorteada dentro do bloco (cobre o chão por igual). */
-  const inGrid = (cx: number, cz: number, k: number, side: number, seed: number): [number, number] => {
+  const inGrid = (k: number, side: number, seed: number): [number, number] => {
     const cell = WORLD_CHUNK / side;
     return [
-      cx * WORLD_CHUNK + ((k % side) + hash2(cx + k * 23, cz, seed)) * cell,
-      cz * WORLD_CHUNK + ((Math.floor(k / side) % side) + hash2(cx, cz + k * 23, seed + 1)) * cell,
+      ((k % side) + hash2(sx + k * 23, sz, seed)) * cell - half,
+      ((Math.floor(k / side) % side) + hash2(sx, sz + k * 23, seed + 1)) * cell - half,
     ];
   };
 
-  const groveSpots: Array<[number, number]> = [];
-  for (let cx = -edge; cx < edge; cx++) {
-    for (let cz = -edge; cz < edge; cz++) {
-      const ox = cx * WORLD_CHUNK;
-      const oz = cz * WORLD_CHUNK;
-      const wood = WOODS[getRegion(ox + WORLD_CHUNK / 2, oz + WORLD_CHUNK / 2)];
-      // Bosques: um formato e um tom dominam cada um, com alguns diferentes no meio
-      for (let g = 0; g < wood.groves; g++) {
-        const seed = 100 + g * 7;
-        const gx = ox + hash2(cx, cz, seed) * WORLD_CHUNK;
-        const gz = oz + hash2(cx, cz, seed + 1) * WORLD_CHUNK;
-        const region = getRegion(gx, gz);
-        const trees = WOODS[region].size + Math.floor(hash2(cx, cz, seed + 2) * 5);
-        const main = pine(region, hash2(cx, cz, seed + 3), hash2(cx, cz, seed + 4));
-        const first = props.length;
-        for (let t = 0; t < trees; t++) {
-          const a = hash2(cx * 31 + t, cz, seed + 4) * Math.PI * 2;
-          const rad = Math.sqrt(hash2(cx, cz * 31 + t, seed + 5)) * 26;
-          const x = gx + Math.cos(a) * rad;
-          const z = gz + Math.sin(a) * rad * 0.7;
-          const mixed = hash2(cx * 7 + t, cz * 11 + g, 131);
-          const prefab = mixed < 0.35 ? pine(region, hash2(cx + t, cz, 132), hash2(cx, cz + t, 133)) : main;
-          const before = props.length;
-          scatter(prefab, x, z, 4.5, seed + 6);
-          if (props.length > before) keep.push({ x, z, r: 2.4 });
-        }
-        if (props.length - first >= 3 && Math.abs(gx) < WORLD_HALF - 120 && Math.abs(gz) < WORLD_HALF - 120) groveSpots.push([gx, gz]);
-      }
-      // Pinheiros soltos nos lugares abertos
-      for (let k = 0; k < wood.lone; k++) {
-        const [x, z] = inGrid(cx, cz, k, 2, 141);
-        const before = props.length;
-        scatter(pine(getRegion(x, z), hash2(cx, cz + k, 143), hash2(cx + k, cz, 144)), x, z, 6, 145);
-        if (props.length > before) keep.push({ x, z, r: 2.4 });
-      }
-      // Chão de cada região: pedras, moitas, capim, flores, tocos e troncos
-      for (let k = 0; k < wood.details; k++) {
-        const [x, z] = inGrid(cx, cz, k, 5, 91);
-        const prefab = pick(WOODS[getRegion(x, z)].ground, hash2(cx * 13 + k, cz * 7, 83));
-        scatter(prefab, x, z, prefab === 'pedrao' ? 7 : prefab === 'tronco' ? 4 : 2, 84);
-      }
+  // Bosques: um formato e um tom dominam cada um, com alguns diferentes no meio
+  for (let g = 0; g < wood.groves; g++) {
+    const seed = 100 + g * 7;
+    const gx = (hash2(sx, sz, seed) - 0.5) * (WORLD_CHUNK - 24);
+    const gz = (hash2(sx, sz, seed + 1) - 0.5) * (WORLD_CHUNK - 24);
+    const trees = wood.size + Math.floor(hash2(sx, sz, seed + 2) * 5);
+    const main = pine(hash2(sx, sz, seed + 3), hash2(sx, sz, seed + 4));
+    const first = props.length;
+    for (let t = 0; t < trees; t++) {
+      const a = hash2(sx * 31 + t, sz, seed + 4) * Math.PI * 2;
+      const rad = Math.sqrt(hash2(sx, sz * 31 + t, seed + 5)) * 26;
+      const mixed = hash2(sx * 7 + t, sz * 11 + g, 131);
+      const prefab = mixed < 0.35 ? pine(hash2(sx + t, sz, 132), hash2(sx, sz + t, 133)) : main;
+      add(prefab, gx + Math.cos(a) * rad, gz + Math.sin(a) * rad * 0.7, 4.5, seed + 6, true);
+    }
+    // Mancha escura embaixo da mata
+    if (props.length - first >= 3) {
+      props.push({
+        prefab: hash2(sx, sz, seed + 7) < 0.5 ? 'manchaMata' : 'manchaMataG',
+        x: Math.round(gx * 10) / 10,
+        z: Math.round(gz * 10) / 10,
+        yaw: 0,
+        scale: 1,
+      });
     }
   }
+  // Pinheiros soltos nos lugares abertos
+  for (let k = 0; k < wood.lone; k++) {
+    const [x, z] = inGrid(k, 2, 141);
+    add(pine(hash2(sx, sz + k, 143), hash2(sx + k, sz, 144)), x, z, 6, 145, true);
+  }
+  // Chão de cada região: pedras, moitas, capim, flores, tocos e troncos
+  for (let k = 0; k < wood.details; k++) {
+    const [x, z] = inGrid(k, 5, 91);
+    const prefab = pick(wood.ground, hash2(sx * 13 + k, sz * 7, 83));
+    add(prefab, x, z, prefab === 'pedrao' ? 7 : prefab === 'tronco' ? 4 : 2, 84, false);
+  }
+  return props;
+}
 
-  return { ground: buildGround(places, landmarks, groveSpots), landmarks, props: clearOfSolids(props, landmarks, places), places };
+function buildTiles(): PropInstance[][] {
+  return REGION_IDS.flatMap((region) =>
+    Array.from({ length: WORLD_TILE_VARIANTS }, (_, variant) => buildTile(region, variant))
+  );
+}
+
+/** Põe um bloco pronto no lugar: a mesma conta roda no Roblox (worldLuau.ts). */
+export function expandBlock(tile: PropInstance[], block: Pick<WorldBlock, 'cx' | 'cz' | 'turn'>): PropInstance[] {
+  const ox = (block.cx + 0.5) * WORLD_CHUNK;
+  const oz = (block.cz + 0.5) * WORLD_CHUNK;
+  return tile.map((p) => {
+    let { x, z } = p;
+    for (let i = 0; i < block.turn; i++) [x, z] = [z, -x];
+    return { prefab: p.prefab, x: ox + x, z: oz + z, yaw: p.yaw + (block.turn * Math.PI) / 2, scale: p.scale };
+  });
 }
 
 let cached: WorldMap | null = null;
