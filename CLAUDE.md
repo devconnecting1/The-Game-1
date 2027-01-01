@@ -53,8 +53,11 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 Visual (pedido do dono):
 
 - Árvores são só pinheiros facetados (`pineTrees.ts`): quatro formatos e três tons. Plantas,
-  feno, arbustos e manchas de chão são blocos. Não usar árvore redonda, amarela nem formas
-  circulares na vegetação, nas roças e no chão.
+  feno e arbustos são blocos. Não usar árvore redonda, amarela nem formas circulares na
+  vegetação e nas roças.
+- As manchas do chão são **círculos** (o dono pediu para manter): verde escuro sob as matas,
+  oliva em volta das roças e garimpos. Na Base as das matas são fixas (`WOOD_PATCHES`). No
+  Roblox, o gramado do Mundo é compensado no cliente (`worldLuau.ts`) para ficar como na web.
 - Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
   Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
   Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.

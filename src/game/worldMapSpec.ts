@@ -1114,10 +1114,10 @@ function buildGround(
   const b = new PartBuilder();
   const side = WORLD_GROUND_HALF * 2;
   b.box('ValleyFloorMundo', 0, -1, 0, side, 2, side, WORLD_GROUND_COLOR);
-  // Mancha quadrada e girada: contorno de bloco, sem círculos
-  const spot = (x: number, z: number, d: number, top: number, color: RGB, turn = hash2(Math.round(x), Math.round(z), 20) * 1.5) =>
-    b.box('ValleyFloorMancha', x, top - 0.05, z, d * 0.9, 0.1, d * 0.9, color, 'smoothPlastic', {
-      rotation: [0, turn, 0],
+  // Manchas de chão são discos: o dono gosta dos círculos no terreno
+  const spot = (x: number, z: number, d: number, top: number, color: RGB) =>
+    b.box('ValleyFloorMancha', x, top - 0.05, z, d, 0.1, d, color, 'smoothPlastic', {
+      shape: 'cylinder',
       canCollide: false,
     });
   const step = 104;
@@ -1135,9 +1135,7 @@ function buildGround(
       const d = inMeadow ? 44 + hash2(i, j, 14) * 44 : 164 + hash2(i, j, 14) * 40;
       // Nove alturas em grade 3×3: duas manchas que se cruzam nunca ficam no mesmo nível (não piscam)
       const top = 0.03 + (((i + n) % 3) * 3 + ((j + n) % 3)) * 0.01;
-      // Quadrados: nos campos cada um num giro, nas regiões quase retos para cobrirem tudo
-      const turn = (hash2(i, j, 19) - 0.5) * (inMeadow ? 1.4 : 0.16);
-      spot(x, z, d, top, tones[hash2(i, j, 16) < 0.5 ? 0 : 1], turn);
+      spot(x, z, d, top, tones[hash2(i, j, 16) < 0.5 ? 0 : 1]);
     }
   }
   // Variação de tom nos lugares abertos: grama mais clara nos campos, terra no cerrado e na chapada
@@ -1151,19 +1149,17 @@ function buildGround(
       const color = TONE_PATCH[region];
       if (!color || hash2(i, j, 113) < 0.3) continue;
       const d = 16 + hash2(i, j, 114) * 18;
-      const turn = hash2(i, j, 115) * Math.PI;
-      spot(x, z, d, 0.115, color, turn);
-      spot(x + d * 0.55, z + d * 0.3, d * 0.55, 0.115, color, turn + 0.7);
+      spot(x, z, d, 0.115, color);
+      spot(x + d * 0.55, z + d * 0.3, d * 0.55, 0.115, color);
     }
   }
   // Manchas por cima das das regiões, cada cor numa altura para não piscar:
   // escuro nas matas e ao pé das montanhas, oliva nas roças, médio em volta do Castelo
   // Um disco e um menor ao lado: o contorno fica irregular, sem parecer alvo
   const lobed = (x: number, z: number, d: number) => {
-    // Dois quadrados a 45°: um polígono, mais natural que um quadrado só
     const a = hash2(Math.round(x), Math.round(z), 18) * Math.PI * 2;
-    spot(x, z, d * 0.9, 0.12, KPAL.grassForest, a);
-    spot(x, z, d * 0.9, 0.12, KPAL.grassForest, a + Math.PI / 4);
+    spot(x, z, d, 0.12, KPAL.grassForest);
+    spot(x + Math.cos(a) * d * 0.4, z + Math.sin(a) * d * 0.4, d * 0.66, 0.12, KPAL.grassForest);
   };
   // Um disco só por mata: o arquivo de dados do Roblox tem limite de tamanho
   for (const [x, z] of groves) spot(x, z, 46 + hash2(Math.round(x), Math.round(z), 17) * 18, 0.12, KPAL.grassForest);
@@ -1171,8 +1167,9 @@ function buildGround(
     const radius = MOUNTAIN_RADIUS[m.prefab as MountainKey];
     if (radius) lobed(m.x, m.z, radius * m.scale * 2 + 12);
   }
+  // Roças e garimpos têm a mesma mancha oliva em volta
   for (const p of places) {
-    if (p.kind !== 'roca') continue;
+    if (p.kind !== 'roca' && p.kind !== 'garimpo') continue;
     spot(p.x, p.z, 52, 0.13, KPAL.grassFarm);
     spot(p.x + 17, p.z + 11, 30, 0.13, KPAL.grassFarm);
     spot(p.x - 19, p.z - 8, 26, 0.13, KPAL.grassFarm);
@@ -1350,7 +1347,7 @@ export function buildWorldMap(): WorldMap {
           scatter(prefab, x, z, 4.5, seed + 6);
           if (props.length > before) keep.push({ x, z, r: 2.4 });
         }
-        if (props.length - first >= 6 && Math.abs(gx) < 680 && Math.abs(gz) < 680) groveSpots.push([gx, gz]);
+        if (props.length - first >= 3 && Math.abs(gx) < 680 && Math.abs(gz) < 680) groveSpots.push([gx, gz]);
       }
       // Pinheiros soltos nos lugares abertos
       for (let k = 0; k < wood.lone; k++) {

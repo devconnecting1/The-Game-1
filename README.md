@@ -10,8 +10,8 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
   estradas e o capim miúdo ficam sem. Na web é um casco escuro em volta de cada peça; no
   Roblox é um `Highlight` por construção e um para o cenário (o Roblox mostra até 255).
 - **Árvores e plantas:** só pinheiros facetados, em quatro formatos (de sempre, alto, largo
-  e novo) e três tons de verde (`pineTrees.ts`). Arbustos, feno, repolhos e manchas de chão
-  são blocos; nada redondo na vegetação.
+  e novo) e três tons de verde (`pineTrees.ts`). Arbustos, feno e repolhos são blocos; nada
+  redondo na vegetação. As manchas do chão são círculos.
 - **Luz:** na web, material de desenho com três degraus; no Roblox, só peças lisas, cor
   mais viva e menos névoa (o Roblox não aceita shader próprio).
 - **Vila:** caminhos curvos de terra em dois anéis em volta do castelo.
