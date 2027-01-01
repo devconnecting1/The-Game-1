@@ -72,6 +72,8 @@ export interface OnboardingGroundTarget {
   z: number;
   w: number;
   d: number;
+  /** Giro do terreno, para o aviso acompanhar a construção. */
+  yaw: number;
 }
 
 export interface PreviewPlacementSpec {
@@ -1136,6 +1138,7 @@ export const BaseplateViewport: React.FC<BaseplateViewportProps> = ({
       }
       onboardingGroup.visible = true;
       onboardingGroup.position.set(target.x, 0, target.z);
+      onboardingGroup.rotation.y = target.yaw;
       host.dataset.onboardingTarget = target.id;
       const w = target.w + 1.5;
       const d = target.d + 1.5;
