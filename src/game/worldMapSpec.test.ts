@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildKingshotRbxlx } from './rbxlxBuilder';
-import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
+import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
 import {
   buildWorldMap,
   cityTier,
@@ -63,11 +63,15 @@ test('Mapa do Mundo no Roblox: scripts no arquivo, dentro do limite de tamanho',
   // O campo Source de um script do Roblox aceita menos de 200 mil caracteres
   assert.ok(data.length < 199_000, `dados do mundo grandes demais: ${data.length}`);
   assert.ok(client.length < 199_000);
+  const scenery = buildWorldSceneryLuau();
+  assert.ok(scenery.length < 199_000, `cenário do mundo grande demais: ${scenery.length}`);
+  assert.ok(!scenery.includes('NaN') && !scenery.includes('undefined'));
   assert.ok(!data.includes('NaN') && !data.includes('undefined'));
   assert.ok(client.includes('CornerWedgePart'));
 
   const xml = buildKingshotRbxlx();
   assert.ok(xml.includes('<string name="Name">KingshotMundoDados</string>'));
+  assert.ok(xml.includes('<string name="Name">KingshotMundoCenario</string>'));
   assert.ok(xml.includes('<string name="Name">KingshotMundo</string>'));
   assert.ok(xml.includes('GetAttribute(&quot;NoMundo&quot;)'));
 });

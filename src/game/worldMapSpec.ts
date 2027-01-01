@@ -5,6 +5,7 @@
  * Tudo sai de sorteios determinísticos (hash2), então todo jogador vê o mesmo mundo.
  */
 import { applyCastleTheme, type CastleTier } from './castleTheme';
+import { addPine, PINE_SHAPES, PINE_TONES, type PineShape, type PineTone } from './pineTrees';
 import { SolidGrid, toSolid } from './overlap';
 import { getVisualTier } from './kingdomState';
 import { hash2, hex, KPAL, PartBuilder, type RGB, type ScenePartSpec } from './sceneTypes';
@@ -26,17 +27,20 @@ export const WORLD_CHUNK = 128;
 /** Studs por unidade de coordenada mostrada na tela (o Castelo fica em X:200 Y:200). */
 export const WORLD_TILE = 4;
 
+/** Pinheiros: formato e tom de verde (veja pineTrees.ts). */
+export type PineKey = `pinheiro_${PineShape}_${PineTone}`;
+
 export type PrefabKey =
-  | 'pinheiro'
-  | 'araucaria'
-  | 'ipe'
-  | 'arvore'
-  | 'cerrado'
+  | PineKey
   | 'moita'
   | 'capim'
+  | 'capimSeco'
   | 'pedra'
   | 'pedrao'
   | 'flores'
+  | 'toco'
+  | 'tronco'
+  | 'cogumelo'
   | 'montanha'
   | 'picoAzul'
   | 'falesia'
@@ -78,7 +82,10 @@ export type PlaceKind =
   | 'bot';
 
 /** Peça do mundo: além das formas da cena, o canto inclinado (CornerWedgePart). */
-export type WorldPart = ScenePartSpec & { corner?: boolean };
+export type WorldPart = ScenePartSpec & { corner?: boolean; miudeza?: boolean };
+
+/** Detalhes miúdos do chão: sem contorno (viraria risco preto) e sem sombra. */
+export const WORLD_MIUDEZAS: PrefabKey[] = ['capim', 'capimSeco', 'flores', 'cogumelo'];
 
 export interface PropInstance {
   prefab: PrefabKey;
@@ -159,6 +166,12 @@ const GROUND_TONES: Record<RegionId, RGB[]> = {
   mata: [KPAL.grassForest, KPAL.grassVillage],
   cerrado: [hex('#97bd52'), hex('#a6bd55')],
   chapada: [hex('#b3b15c'), hex('#bfae62')],
+};
+
+const TONE_PATCH: Partial<Record<RegionId, RGB>> = {
+  campo: hex('#86c255'),
+  cerrado: hex('#c2a862'),
+  chapada: hex('#c9a566'),
 };
 
 // ---------------------------------------------------------------------------
@@ -300,8 +313,8 @@ function crag(
 
 /** Montanha de picos em pirâmide, com a ponta clara nos mais altos. */
 function peaks(b: PartBuilder, rock: RGB, light: RGB, dark: RGB): void {
-  round(b, 'MtnPe', 0, -0.45, 0, 44, 0.7, hex('#7bb04f'));
-  round(b, 'MtnPe', 2, -0.3, -1, 34, 0.8, hex('#93a95a'));
+  block(b, 'MtnPe', 0, -0.45, 0, 37.8, 0.7, 37.8, hex('#7bb04f'), 0.5);
+  block(b, 'MtnPe', 2, -0.3, -1, 29.2, 0.8, 29.2, hex('#93a95a'), 0.15);
   pyramid(b, 'MtnCrista', 0, -1, 0, 17, 25, rock, 0.3);
   pyramid(b, 'MtnCrista', -11, -1, 6, 11, 14, dark, -0.4);
   pyramid(b, 'MtnCrista', 11, -1, 5, 10, 12, light, 0.9);
@@ -386,53 +399,37 @@ function legs(
   }
 }
 
+/** Tufo de capim: três lâminas em bloco. */
+function tuft(b: PartBuilder, blade: RGB, tip: RGB): void {
+  block(b, 'Capim', 0, 0, 0, 0.6, 1.7, 0.6, blade, 0.3);
+  block(b, 'Capim', 0.8, 0, 0.3, 0.5, 1.2, 0.5, tip, 1.9);
+  block(b, 'Capim', -0.6, 0, 0.6, 0.5, 1.4, 0.5, blade, 4.1);
+}
+
+/** Os doze pinheiros: quatro formatos em três tons. */
+const PINE_BUILDERS = Object.fromEntries(
+  PINE_SHAPES.flatMap((shape) =>
+    PINE_TONES.map(
+      (tone) => [`pinheiro_${shape}_${tone}`, (b: PartBuilder) => addPine(b, 0, 0, 1, 0, 0, shape, tone)] as const
+    )
+  )
+) as Record<PineKey, (b: PartBuilder) => void>;
+
 const EYE = hex('#1d1712');
 const WHITE = hex('#f7f2e6');
 
 const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
-  pinheiro(b) {
-    round(b, 'Tronco', 0, 0, 0, 1.4, 3, KPAL.trunkMid);
-    // Discos cada vez menores: de cima e de lado, lê como um pinheiro
-    round(b, 'Copa', 0, 2.6, 0, 8, 2.2, KPAL.pineDark);
-    round(b, 'Copa', 0, 4.8, 0, 6.2, 2.2, KPAL.pineMid);
-    round(b, 'Copa', 0, 7, 0, 4.4, 2.2, KPAL.pineDark);
-    round(b, 'Copa', 0, 9.2, 0, 2.6, 2, KPAL.pineMid);
-    ball(b, 'Copa', 0, 11.6, 0, 1.4, KPAL.pineLight);
-  },
+  ...PINE_BUILDERS,
   capim(b) {
-    const blade = hex('#5da843');
-    wedge(b, 'Capim', 0, 0, 0, 0.5, 1.5, 0.9, blade);
-    wedge(b, 'Capim', 0.8, 0, 0.3, 0.5, 1.1, 0.8, KPAL.grassBright, 1.9);
-    wedge(b, 'Capim', -0.6, 0, 0.6, 0.5, 1.2, 0.8, blade, 4.1);
+    tuft(b, hex('#5da843'), KPAL.grassBright);
   },
-  araucaria(b) {
-    round(b, 'Tronco', 0, 0, 0, 1.5, 12, KPAL.trunkDark);
-    round(b, 'Galho', 0, 8.2, 0, 5.6, 0.9, KPAL.pineDark);
-    round(b, 'Copa', 0, 11.2, 0, 10.5, 1.4, KPAL.pineDark);
-    round(b, 'Copa', 0, 12.6, 0, 7.4, 1.3, KPAL.pineMid);
-    round(b, 'Copa', 0, 13.9, 0, 3.6, 1.2, KPAL.pineLight);
-  },
-  ipe(b) {
-    round(b, 'Tronco', 0, 0, 0, 1.3, 6, KPAL.trunkLight);
-    ball(b, 'Flor', 0, 8, 0, 6.4, hex('#f2c230'));
-    ball(b, 'Flor', 2.6, 7, 0.6, 4.2, hex('#e5a81c'));
-    ball(b, 'Flor', -2.1, 9.2, -0.8, 4.4, hex('#ffd84a'));
-  },
-  arvore(b) {
-    round(b, 'Tronco', 0, 0, 0, 1.4, 4.8, KPAL.trunkMid);
-    ball(b, 'Copa', 0, 6.8, 0, 6.6, KPAL.oakCanopyMid);
-    ball(b, 'Copa', 1.8, 8.4, 0.8, 4.2, KPAL.oakCanopyLight);
-    ball(b, 'Copa', -2, 6, -0.6, 4, KPAL.oakCanopyDark);
-  },
-  cerrado(b) {
-    block(b, 'Tronco', 0, 0, 0, 1.1, 4.2, 1.1, KPAL.trunkDark, 0.5);
-    block(b, 'Tronco', 0.9, 3.4, 0, 0.9, 3.2, 0.9, KPAL.trunkDark, 0.9);
-    round(b, 'Copa', -0.8, 4.2, 0.4, 4.6, 1.4, hex('#7f9a3c'));
-    round(b, 'Copa', 1.2, 6.4, -0.2, 5.6, 1.6, hex('#93ad44'));
+  capimSeco(b) {
+    tuft(b, hex('#c2a64e'), hex('#d9c26a'));
   },
   moita(b) {
-    ball(b, 'Moita', 0, 1, 0, 2.8, KPAL.shrubDark);
-    ball(b, 'Moita', 1.6, 0.8, 0.5, 2, KPAL.shrubMid);
+    block(b, 'Moita', 0, 0, 0, 2.6, 1.6, 2.4, KPAL.shrubDark, 0.4);
+    block(b, 'Moita', 1.5, 0, 0.5, 1.6, 1.1, 1.6, KPAL.shrubMid, -0.3);
+    block(b, 'Moita', -0.2, 1.6, 0.1, 1.5, 0.8, 1.5, KPAL.shrubMid, 0.9);
   },
   pedra(b) {
     block(b, 'Pedra', 0, -0.3, 0, 2.6, 1.8, 2.2, KPAL.rockWarm, 0.6);
@@ -445,10 +442,29 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
     block(b, 'Pedra', 4.4, -0.3, 1.2, 2.4, 1.8, 2.4, KPAL.rockLight, 0.2);
   },
   flores(b) {
-    round(b, 'Folha', 0, 0, 0, 4.4, 0.18, KPAL.flowerLeaf);
-    ball(b, 'Flor', -0.9, 0.5, 0.2, 0.9, KPAL.flowerGold);
-    ball(b, 'Flor', 0.8, 0.5, -0.7, 0.8, KPAL.flowerWhite);
-    ball(b, 'Flor', 0.5, 0.5, 1, 0.8, KPAL.flowerCoral);
+    block(b, 'Folha', 0, 0, 0, 3.6, 0.25, 3, KPAL.flowerLeaf, 0.3);
+    block(b, 'Flor', -0.9, 0.2, 0.2, 0.7, 0.75, 0.7, KPAL.flowerGold);
+    block(b, 'Flor', 0.8, 0.2, -0.7, 0.65, 0.65, 0.65, KPAL.flowerWhite, 0.5);
+    block(b, 'Flor', 0.5, 0.2, 1, 0.65, 0.65, 0.65, KPAL.flowerCoral, 0.9);
+  },
+  toco(b) {
+    block(b, 'Toco', 0, 0, 0, 1.9, 1.5, 1.9, KPAL.trunkMid, 0.3);
+    block(b, 'Toco', 0, 1.5, 0, 1.5, 0.3, 1.5, KPAL.oakLight, 0.3);
+    block(b, 'Toco', 1.2, 0, 0.5, 0.9, 0.6, 0.8, KPAL.trunkDark, -0.5);
+  },
+  tronco(b) {
+    block(b, 'Tora', 0, 0, 0, 6, 1.4, 1.4, KPAL.trunkMid);
+    for (const x of [-3.1, 3.1]) block(b, 'Tora', x, 0.1, 0, 0.3, 1.2, 1.2, KPAL.oakLight);
+    block(b, 'Musgo', -0.8, 1.4, 0, 2.2, 0.4, 1.1, KPAL.mossPatch);
+  },
+  cogumelo(b) {
+    for (const [x, z, k] of [
+      [0, 0, 1],
+      [1.5, 0.7, 0.65],
+    ]) {
+      block(b, 'Cogumelo', x, 0, z, 0.6 * k, 1.1 * k, 0.6 * k, KPAL.plaster);
+      block(b, 'Cogumelo', x, 1.1 * k, z, 1.8 * k, 0.7 * k, 1.8 * k, KPAL.flowerCoral, 0.6);
+    }
   },
   montanha(b) {
     peaks(b, PEDRA.quente, PEDRA.quenteClara, PEDRA.quenteEscura);
@@ -457,14 +473,14 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
     peaks(b, PEDRA.azulClara, hex('#b8b3aa'), PEDRA.azul);
   },
   falesia(b) {
-    round(b, 'MtnPe', 0, -0.45, 0, 44, 0.7, hex('#7bb04f'));
+    block(b, 'MtnPe', 0, -0.45, 0, 37.8, 0.7, 37.8, hex('#7bb04f'), 0.5);
     crag(b, -10, 2, 17, 15, 17, 0.25, PEDRA.azul, PEDRA.azulClara);
     crag(b, 6, -4, 19, 17, 27, -0.15, PEDRA.azul, PEDRA.azulClara);
     crag(b, 14, 8, 11, 11, 11, 0.6, PEDRA.azulClara, hex('#b8b3aa'));
     crag(b, -4, -13, 15, 13, 22, 0.5, PEDRA.azulClara, hex('#b8b3aa'));
   },
   plato(b) {
-    round(b, 'MtnPe', 0, -0.45, 0, 38, 0.7, hex('#7bb04f'));
+    block(b, 'MtnPe', 0, -0.45, 0, 32.7, 0.7, 32.7, hex('#7bb04f'), 0.5);
     crag(b, 1, 1, 24, 19, 12, 0.1, PEDRA.quente, PEDRA.quenteClara);
     crag(b, -5, -4, 15, 13, 19, -0.35, PEDRA.quenteEscura, PEDRA.quente);
     crag(b, 13, 8, 9, 9, 7, 0.7, PEDRA.quenteClara, hex('#d5c8b4'));
@@ -474,13 +490,11 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
       [-2, -2, 21],
       [7, 4, 14],
     ] as const) {
-      round(b, 'MtnMata', px, base, pz, 4.2, 1.6, hex('#2f7d45'));
-      round(b, 'MtnMata', px, base + 1.6, pz, 3, 1.5, hex('#38904f'));
-      round(b, 'MtnMata', px, base + 3.1, pz, 1.7, 1.4, hex('#45a35c'));
+      addPine(b, px, pz, 0.75, base, px, 'jovem');
     }
   },
   agulhas(b) {
-    round(b, 'MtnPe', 0, -0.45, 0, 30, 0.7, hex('#93a95a'));
+    block(b, 'MtnPe', 0, -0.45, 0, 25.8, 0.7, 25.8, hex('#93a95a'), 0.15);
     pyramid(b, 'MtnCrista', 0, -1, 0, 8, 32, PEDRA.azul, 0.2);
     pyramid(b, 'MtnCrista', -8, -1, 5, 6, 21, PEDRA.azulClara, -0.5);
     pyramid(b, 'MtnCrista', 8, -1, 3, 5.5, 17, PEDRA.azul, 0.8);
@@ -491,12 +505,19 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
   penedos(b) {
     crag(b, 0, 0, 7, 6, 4.5, 0.4, PEDRA.azulClara, hex('#b8b3aa'));
     crag(b, 6.5, 3, 4.2, 4, 2.4, 1.1, PEDRA.azul, PEDRA.azulClara);
-    ball(b, 'MtnSeixo', -5, 1, 3.5, 3.6, PEDRA.cremeClaro);
+    block(b, 'MtnSeixo', -5, -0.3, 3.5, 3.2, 2.2, 3, PEDRA.cremeClaro, 0.7);
   },
   morro(b) {
-    round(b, 'MtnMorro', 0, -0.4, 0, 30, 2.4, hex('#8cb556'));
-    round(b, 'MtnMorro', 1.5, 2, -1, 21, 2.4, hex('#a3bd5c'));
-    round(b, 'MtnMorro', 3, 4.4, -1.5, 12, 2.2, hex('#c2b56a'));
+    // Morro em degraus de blocos: cada andar é um quadrado e outro girado (polígono, não disco)
+    const layers: Array<[number, number, number, number, RGB]> = [
+      [0, 0, -0.4, 25, hex('#8cb556')],
+      [1.5, -1, 2, 17, hex('#a3bd5c')],
+      [3, -1.5, 4.4, 10, hex('#c2b56a')],
+    ];
+    for (const [x, z, y, side, color] of layers) {
+      block(b, 'MtnMorro', x, y, z, side, 2.4, side, color, 0.2);
+      block(b, 'MtnMorro', x, y, z, side * 0.92, 2.3, side * 0.92, color, 0.2 + Math.PI / 4);
+    }
   },
   equipe(b) {
     // Carroça de coleta com dois aldeões e a bandeira do reino (frente para +Z)
@@ -690,7 +711,7 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
     round(b, 'Coluna', 0.4, 0, 3.6, 2.2, 3.2, KPAL.stoneLight);
     block(b, 'Entulho', -1.6, -0.2, 0.6, 2.6, 1.6, 2, KPAL.stoneDark, 0.7);
     block(b, 'Entulho', 2.6, -0.2, 0, 1.6, 1.1, 1.6, KPAL.stoneLight, 0.3);
-    round(b, 'Musgo', -4, 5.3, -3, 2.6, 0.5, KPAL.mossPatch);
+    block(b, 'Musgo', -4, 5.3, -3, 2.4, 0.5, 2.2, KPAL.mossPatch);
   },
   roca(b) {
     block(b, 'Terra', 2, -0.2, 2, 14, 0.5, 11, KPAL.soilFarm);
@@ -722,10 +743,10 @@ const PREFAB_BUILDERS: Record<PrefabKey, (b: PartBuilder) => void> = {
     block(b, 'Carrinho', 4.6, 1, 2.6, 4.2, 2, 3, KPAL.oakLight);
     round(b, 'Roda', 3.2, 0, 4.2, 1.6, 1.2, KPAL.iron);
     round(b, 'Roda', 6, 0, 4.2, 1.6, 1.2, KPAL.iron);
-    ball(b, 'Ouro', 3.8, 3.3, 2.4, 1.8, hex('#f4c534'));
-    ball(b, 'Ouro', 5.4, 3.2, 3, 1.5, hex('#ffdb58'));
-    ball(b, 'Ouro', 4.8, 3.6, 1.8, 1.3, hex('#e8b020'));
-    ball(b, 'Ouro', 8.4, 0.7, -0.6, 1.6, hex('#f4c534'));
+    block(b, 'Ouro', 3.8, 2.8, 2.4, 1.4, 1.2, 1.4, hex('#f4c534'), 0.4);
+    block(b, 'Ouro', 5.4, 2.8, 3, 1.2, 1, 1.2, hex('#ffdb58'), 1);
+    block(b, 'Ouro', 4.8, 3.1, 1.8, 1, 0.9, 1, hex('#e8b020'), 0.2);
+    block(b, 'Ouro', 8.4, 0, -0.6, 1.4, 1.2, 1.4, hex('#f4c534'), 0.7);
   },
   acampamento(b) {
     for (const [cx, cz, tone] of [
@@ -861,6 +882,7 @@ export const WORLD_PREFABS = Object.fromEntries(
     // O seu castelo usa a cor de telhado e bandeira da faixa de nível
     const tier = /^cidade([1-5])$/.exec(key)?.[1];
     if (tier) applyCastleTheme(b.parts, Number(tier) as CastleTier);
+    if (WORLD_MIUDEZAS.includes(key)) for (const part of b.parts as WorldPart[]) part.miudeza = true;
     return [key, b.parts];
   })
 ) as Record<PrefabKey, WorldPart[]>;
@@ -942,6 +964,53 @@ export function placePrefab(instance: PropInstance): WorldPart[] {
     };
   });
 }
+
+/** O que nasce em cada região. */
+interface Wood {
+  /** Bosques por bloco e árvores em cada um (mais até 4). */
+  groves: number;
+  size: number;
+  /** Árvores soltas por bloco. */
+  lone: number;
+  /** Detalhes de chão por bloco. */
+  details: number;
+  shapes: PineShape[];
+  tones: PineTone[];
+  ground: PrefabKey[];
+}
+
+const WOODS: Record<RegionId, Wood> = {
+  // Campos abertos e claros, muita flor
+  campo: {
+    groves: 3, size: 3, lone: 4, details: 25,
+    shapes: ['classico', 'classico', 'cheio', 'jovem'], tones: [0, 0, 2],
+    ground: ['flores', 'capim', 'capim', 'moita', 'flores', 'capim', 'pedra', 'toco'],
+  },
+  // Mata fechada e escura, com troncos caídos e cogumelos
+  mata: {
+    groves: 5, size: 5, lone: 3, details: 24,
+    shapes: ['cheio', 'cheio', 'alto', 'classico'], tones: [1, 1, 0],
+    ground: ['toco', 'tronco', 'cogumelo', 'capim', 'moita', 'cogumelo', 'capim'],
+  },
+  // Serra: pinheiros altos e muita pedra
+  serra: {
+    groves: 3, size: 4, lone: 2, details: 20,
+    shapes: ['alto', 'alto', 'classico'], tones: [1, 0],
+    ground: ['pedra', 'pedrao', 'capim', 'pedra', 'toco', 'pedra'],
+  },
+  // Cerrado: árvores claras e esparsas no capim dourado
+  cerrado: {
+    groves: 2, size: 2, lone: 3, details: 25,
+    shapes: ['jovem', 'jovem', 'cheio'], tones: [2, 2, 0],
+    ground: ['capimSeco', 'capimSeco', 'moita', 'capimSeco', 'pedra', 'tronco', 'flores'],
+  },
+  // Chapada seca: pouca árvore, pedra e capim seco
+  chapada: {
+    groves: 1, size: 2, lone: 2, details: 24,
+    shapes: ['jovem', 'alto'], tones: [2],
+    ground: ['capimSeco', 'pedra', 'pedrao', 'capimSeco', 'capimSeco', 'toco'],
+  },
+};
 
 // ---------------------------------------------------------------------------
 // Geração do mapa
@@ -1045,6 +1114,12 @@ function buildGround(
   const b = new PartBuilder();
   const side = WORLD_GROUND_HALF * 2;
   b.box('ValleyFloorMundo', 0, -1, 0, side, 2, side, WORLD_GROUND_COLOR);
+  // Mancha quadrada e girada: contorno de bloco, sem círculos
+  const spot = (x: number, z: number, d: number, top: number, color: RGB, turn = hash2(Math.round(x), Math.round(z), 20) * 1.5) =>
+    b.box('ValleyFloorMancha', x, top - 0.05, z, d * 0.9, 0.1, d * 0.9, color, 'smoothPlastic', {
+      rotation: [0, turn, 0],
+      canCollide: false,
+    });
   const step = 104;
   const n = Math.floor((WORLD_GROUND_HALF - 110) / step);
   for (let i = -n; i <= n; i++) {
@@ -1060,32 +1135,35 @@ function buildGround(
       const d = inMeadow ? 44 + hash2(i, j, 14) * 44 : 164 + hash2(i, j, 14) * 40;
       // Nove alturas em grade 3×3: duas manchas que se cruzam nunca ficam no mesmo nível (não piscam)
       const top = 0.03 + (((i + n) % 3) * 3 + ((j + n) % 3)) * 0.01;
-      b.box(
-        'ValleyFloorMancha',
-        x,
-        top - 0.05,
-        z,
-        d,
-        0.1,
-        d,
-        tones[hash2(i, j, 16) < 0.5 ? 0 : 1],
-        'smoothPlastic',
-        { shape: 'cylinder', canCollide: false }
-      );
+      // Quadrados: nos campos cada um num giro, nas regiões quase retos para cobrirem tudo
+      const turn = (hash2(i, j, 19) - 0.5) * (inMeadow ? 1.4 : 0.16);
+      spot(x, z, d, top, tones[hash2(i, j, 16) < 0.5 ? 0 : 1], turn);
+    }
+  }
+  // Variação de tom nos lugares abertos: grama mais clara nos campos, terra no cerrado e na chapada
+  const toneStep = 118;
+  const m = Math.floor(660 / toneStep);
+  for (let i = -m; i <= m; i++) {
+    for (let j = -m; j <= m; j++) {
+      const x = i * toneStep + (hash2(i, j, 111) - 0.5) * 60;
+      const z = j * toneStep + (hash2(i, j, 112) - 0.5) * 60;
+      const region = getRegion(x, z);
+      const color = TONE_PATCH[region];
+      if (!color || hash2(i, j, 113) < 0.3) continue;
+      const d = 16 + hash2(i, j, 114) * 18;
+      const turn = hash2(i, j, 115) * Math.PI;
+      spot(x, z, d, 0.115, color, turn);
+      spot(x + d * 0.55, z + d * 0.3, d * 0.55, 0.115, color, turn + 0.7);
     }
   }
   // Manchas por cima das das regiões, cada cor numa altura para não piscar:
   // escuro nas matas e ao pé das montanhas, oliva nas roças, médio em volta do Castelo
-  const spot = (x: number, z: number, d: number, top: number, color: RGB) =>
-    b.box('ValleyFloorMancha', x, top - 0.05, z, d, 0.1, d, color, 'smoothPlastic', {
-      shape: 'cylinder',
-      canCollide: false,
-    });
   // Um disco e um menor ao lado: o contorno fica irregular, sem parecer alvo
   const lobed = (x: number, z: number, d: number) => {
+    // Dois quadrados a 45°: um polígono, mais natural que um quadrado só
     const a = hash2(Math.round(x), Math.round(z), 18) * Math.PI * 2;
-    spot(x, z, d, 0.12, KPAL.grassForest);
-    spot(x + Math.cos(a) * d * 0.4, z + Math.sin(a) * d * 0.4, d * 0.66, 0.12, KPAL.grassForest);
+    spot(x, z, d * 0.9, 0.12, KPAL.grassForest, a);
+    spot(x, z, d * 0.9, 0.12, KPAL.grassForest, a + Math.PI / 4);
   };
   // Um disco só por mata: o arquivo de dados do Roblox tem limite de tamanho
   for (const [x, z] of groves) spot(x, z, 46 + hash2(Math.round(x), Math.round(z), 17) * 18, 0.12, KPAL.grassForest);
@@ -1221,16 +1299,29 @@ export function buildWorldMap(): WorldMap {
   const scatter = (prefab: PrefabKey, x: number, z: number, radius: number, seed: number) => {
     if (Math.abs(x) > 756 || Math.abs(z) > 756 || !isFree(keep, x, z, radius)) return;
     const yaw = hash2(Math.round(x), Math.round(z), seed) * Math.PI * 2;
-    const scale = 0.85 + hash2(Math.round(x), Math.round(z), seed + 1) * 0.35;
-    props.push({ prefab, x, z, yaw, scale: Math.round(scale * 100) / 100 });
+    // Detalhes de chão um pouco maiores, para aparecerem na vista de cima
+    const boost = prefab.startsWith('pinheiro_') || prefab === 'pedrao' ? 1 : 1.25;
+    const scale = (0.85 + hash2(Math.round(x), Math.round(z), seed + 1) * 0.35) * boost;
+    props.push({
+      prefab,
+      x: Math.round(x * 10) / 10,
+      z: Math.round(z * 10) / 10,
+      yaw: Math.round(yaw * 10) / 10,
+      scale: Math.round(scale * 20) / 20,
+    });
   };
 
-  const treesFor = (region: RegionId, r: number): PrefabKey => {
-    if (region === 'mata') return r < 0.6 ? 'araucaria' : r < 0.85 ? 'pinheiro' : 'arvore';
-    if (region === 'serra') return r < 0.8 ? 'pinheiro' : 'araucaria';
-    if (region === 'cerrado') return r < 0.4 ? 'cerrado' : r < 0.9 ? 'ipe' : 'arvore';
-    if (region === 'chapada') return r < 0.7 ? 'cerrado' : 'ipe';
-    return r < 0.55 ? 'pinheiro' : r < 0.75 ? 'araucaria' : r < 0.93 ? 'arvore' : 'ipe';
+  const pick = <T,>(list: readonly T[], r: number): T => list[Math.floor(r * list.length) % list.length];
+  const pine = (region: RegionId, shapeRoll: number, toneRoll: number): PineKey =>
+    `pinheiro_${pick(WOODS[region].shapes, shapeRoll)}_${pick(WOODS[region].tones, toneRoll)}`;
+
+  /** Espalha em grade sorteada dentro do bloco (cobre o chão por igual). */
+  const inGrid = (cx: number, cz: number, k: number, side: number, seed: number): [number, number] => {
+    const cell = WORLD_CHUNK / side;
+    return [
+      cx * WORLD_CHUNK + ((k % side) + hash2(cx + k * 23, cz, seed)) * cell,
+      cz * WORLD_CHUNK + ((Math.floor(k / side) % side) + hash2(cx, cz + k * 23, seed + 1)) * cell,
+    ];
   };
 
   const groveSpots: Array<[number, number]> = [];
@@ -1238,39 +1329,41 @@ export function buildWorldMap(): WorldMap {
     for (let cz = -edge; cz < edge; cz++) {
       const ox = cx * WORLD_CHUNK;
       const oz = cz * WORLD_CHUNK;
-      const centerRegion = getRegion(ox + WORLD_CHUNK / 2, oz + WORLD_CHUNK / 2);
-      const groves = centerRegion === 'mata' ? 4 : centerRegion === 'chapada' ? 2 : 3;
-      for (let g = 0; g < groves; g++) {
+      const wood = WOODS[getRegion(ox + WORLD_CHUNK / 2, oz + WORLD_CHUNK / 2)];
+      // Bosques: um formato e um tom dominam cada um, com alguns diferentes no meio
+      for (let g = 0; g < wood.groves; g++) {
         const seed = 100 + g * 7;
         const gx = ox + hash2(cx, cz, seed) * WORLD_CHUNK;
         const gz = oz + hash2(cx, cz, seed + 1) * WORLD_CHUNK;
         const region = getRegion(gx, gz);
-        const trees = 4 + Math.floor(hash2(cx, cz, seed + 2) * 6);
-        const main = treesFor(region, hash2(cx, cz, seed + 3));
+        const trees = WOODS[region].size + Math.floor(hash2(cx, cz, seed + 2) * 5);
+        const main = pine(region, hash2(cx, cz, seed + 3), hash2(cx, cz, seed + 4));
         const first = props.length;
         for (let t = 0; t < trees; t++) {
           const a = hash2(cx * 31 + t, cz, seed + 4) * Math.PI * 2;
           const rad = Math.sqrt(hash2(cx, cz * 31 + t, seed + 5)) * 26;
           const x = gx + Math.cos(a) * rad;
           const z = gz + Math.sin(a) * rad * 0.7;
+          const mixed = hash2(cx * 7 + t, cz * 11 + g, 131);
+          const prefab = mixed < 0.35 ? pine(region, hash2(cx + t, cz, 132), hash2(cx, cz + t, 133)) : main;
           const before = props.length;
-          scatter(main, x, z, 4, seed + 6);
+          scatter(prefab, x, z, 4.5, seed + 6);
           if (props.length > before) keep.push({ x, z, r: 2.4 });
         }
         if (props.length - first >= 6 && Math.abs(gx) < 680 && Math.abs(gz) < 680) groveSpots.push([gx, gz]);
       }
-      for (let k = 0; k < 14; k++) {
-        const x = ox + hash2(cx + k * 23, cz, 91) * WORLD_CHUNK;
-        const z = oz + hash2(cx, cz + k * 23, 92) * WORLD_CHUNK;
-        const region = getRegion(x, z);
-        if (region === 'campo' || region === 'mata' || region === 'serra') scatter('capim', x, z, 2, 93);
+      // Pinheiros soltos nos lugares abertos
+      for (let k = 0; k < wood.lone; k++) {
+        const [x, z] = inGrid(cx, cz, k, 2, 141);
+        const before = props.length;
+        scatter(pine(getRegion(x, z), hash2(cx, cz + k, 143), hash2(cx + k, cz, 144)), x, z, 6, 145);
+        if (props.length > before) keep.push({ x, z, r: 2.4 });
       }
-      for (let k = 0; k < 9; k++) {
-        const x = ox + hash2(cx + k * 17, cz, 81) * WORLD_CHUNK;
-        const z = oz + hash2(cx, cz + k * 17, 82) * WORLD_CHUNK;
-        const r = hash2(cx * 13 + k, cz * 7, 83);
-        const prefab: PrefabKey = r < 0.3 ? 'pedra' : r < 0.55 ? 'moita' : r < 0.85 ? 'flores' : 'pedrao';
-        scatter(prefab, x, z, prefab === 'pedrao' ? 7 : 3, 84);
+      // Chão de cada região: pedras, moitas, capim, flores, tocos e troncos
+      for (let k = 0; k < wood.details; k++) {
+        const [x, z] = inGrid(cx, cz, k, 5, 91);
+        const prefab = pick(WOODS[getRegion(x, z)].ground, hash2(cx * 13 + k, cz * 7, 83));
+        scatter(prefab, x, z, prefab === 'pedrao' ? 7 : prefab === 'tronco' ? 4 : 2, 84);
       }
     }
   }

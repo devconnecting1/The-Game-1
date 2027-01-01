@@ -54,9 +54,15 @@ function addFarmField(b: PartBuilder, f: FarmFieldDef): void {
       for (let j = 0; j < count; j++) {
         const cx = f.x - ((count - 1) * step) / 2 + j * step;
         if (f.crop === 'cabbage') {
-          b.boxOn('FarmCrop', cx, -0.3, rz, 2.1, 2.1, 2.1, j % 2 ? [0.45, 0.72, 0.35] : [0.56, 0.8, 0.44], 'smoothPlastic', {
+          // Repolho em blocos: folhas embaixo e o miolo mais claro em cima
+          const yaw = (hash2(i, j, 507) - 0.5) * 0.9;
+          b.boxOn('FarmCrop', cx, 0.24, rz, 2.2, 0.8, 2.2, j % 2 ? [0.36, 0.62, 0.3] : [0.45, 0.72, 0.35], 'smoothPlastic', {
+            rotation: [0, yaw, 0],
             canCollide: false,
-            shape: 'ball',
+          });
+          b.boxOn('FarmCrop', cx, 1.04, rz, 1.2, 0.6, 1.2, [0.58, 0.82, 0.45], 'smoothPlastic', {
+            rotation: [0, yaw + 0.79, 0],
+            canCollide: false,
           });
         } else {
           b.boxOn('FarmCrop', cx, 0.24, rz, 1.0, 1.5, 1.0, [0.3, 0.6, 0.27], 'smoothPlastic', {
@@ -79,9 +85,11 @@ function addFarmField(b: PartBuilder, f: FarmFieldDef): void {
   b.boxOn('FarmRail', f.x + hw, 1.35, f.z, 0.3, 0.35, hd * 2, KPAL.trunkLight, 'smoothPlastic', { canCollide: false });
 }
 
+/** Feno em fardos retangulares. */
 function addHayStack(b: PartBuilder, x: number, z: number): void {
-  b.boxOn('HayStack', x, 0, z, 4.2, 2.4, 4.2, KPAL.wheatGold, 'smoothPlastic', { shape: 'cylinder' });
-  b.boxOn('HayCap', x, 0.7, z, 3.9, 3.9, 3.9, KPAL.wheatLight, 'smoothPlastic', { shape: 'ball' });
+  b.boxOn('HayStack', x, 0, z, 4.2, 2.1, 3.0, KPAL.wheatGold);
+  b.boxOn('HayCap', x, 2.1, z, 3.0, 1.5, 2.4, KPAL.wheatLight, 'smoothPlastic', { rotation: [0, 0.18, 0] });
+  b.boxOn('HayCap', x, 0, z, 0.45, 2.2, 3.1, KPAL.thatchDark);
 }
 
 function addTent(b: PartBuilder, x: number, z: number, yaw: number): void {

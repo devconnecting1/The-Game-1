@@ -7,6 +7,7 @@
  * Tudo usa caixas, rampas e discos, que existem igual na web e no Roblox.
  */
 import { isMountainRock, SolidGrid, toSolid } from './overlap';
+import { addPineTier } from './pineTrees';
 import { hash2, KPAL, type PartBuilder, type RGB } from './sceneTypes';
 
 export type Massif = [x: number, z: number, sx: number, sy: number, sz: number, yaw: number];
@@ -616,17 +617,17 @@ export function addHighlands(b: PartBuilder): void {
     if (bevel) addFoot(b, 'BackRidge', { x, z, sx, sz, yaw }, t, Math.round(x * 13 + z * 7), start);
   }
 
-  // Mata distante: uma bola por copa, barata para celular
+  // Mata distante de pinheiros
   const canopy: RGB[] = [KPAL.pineDark, KPAL.pineMid, [0.24, 0.48, 0.25]];
   for (let i = 0; i < 260; i++) {
     const x = -270 + hash2(i, 1, 401) * 560;
     const z = -215 + hash2(i, 2, 401) * 510;
     if (!isOnHighland(x, z)) continue;
     const d = 7 + hash2(i, 3, 401) * 7;
-    b.boxOn('FarTree', x, HIGHLAND_TOP - d * 0.2, z, d, d, d, fade(canopy[i % 3], haze(x, z)), 'smoothPlastic', {
-      shape: 'ball',
-      canCollide: false,
-    });
+    // Pinheirinho distante: um andar só, barato para celular
+    b.group(() =>
+      addPineTier(b, 'FarTree', x, HIGHLAND_TOP - 0.4, z, d, d * 1.15, fade(canopy[i % 3], haze(x, z)), hash2(i, 4, 401) * 3)
+    );
   }
 
   addMist(b);

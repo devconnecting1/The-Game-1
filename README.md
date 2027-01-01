@@ -6,8 +6,12 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
 
 - **Formas:** além do bloco, a cena usa rampa (`wedge`), cilindro em pé (`cylinder`) e
   esfera (`ball`). A web e o Roblox saem do mesmo código (`PartBuilder`, campo `shape`).
-- **Contorno:** na web é um casco escuro em volta de cada peça; no Roblox é um `Highlight`
-  por construção e um para o cenário (o Roblox mostra até 255 ao mesmo tempo).
+- **Contorno:** em tudo que tem altura, na web e no Roblox, em qualquer aparelho. Chão,
+  estradas e o capim miúdo ficam sem. Na web é um casco escuro em volta de cada peça; no
+  Roblox é um `Highlight` por construção e um para o cenário (o Roblox mostra até 255).
+- **Árvores e plantas:** só pinheiros facetados, em quatro formatos (de sempre, alto, largo
+  e novo) e três tons de verde (`pineTrees.ts`). Arbustos, feno, repolhos e manchas de chão
+  são blocos; nada redondo na vegetação.
 - **Luz:** na web, material de desenho com três degraus; no Roblox, só peças lisas, cor
   mais viva e menos névoa (o Roblox não aceita shader próprio).
 - **Vila:** caminhos curvos de terra em dois anéis em volta do castelo.
@@ -25,7 +29,7 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
   terreno ou roça, e a muralha para encostada na rocha (`overlap.ts`, conferido no PR).
 - **Vida no campo:** plantações, feno, lenha e barracas (`kingdomVillageProps.ts`).
 - **Dia e noite:** luar azul claro, postes com luz quente e janelas acesas.
-- **Celular e tablet:** sem contorno no cenário, sem raios de sol e sem vegetação miúda
+- **Celular e tablet:** sem raios de sol, sem sombra no cenário e sem vegetação miúda
   no Roblox; menos pixels e sombra menor na web.
 - **Só na horizontal:** no Roblox, `ScreenOrientation = LandscapeSensor`; na web, um aviso
   pede para girar o aparelho.
@@ -44,11 +48,15 @@ pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado so
   criaturas (anta, queixada, lobo-guará e onça-pintada) com nível.
 - **Dados:** `src/game/worldMapSpec.ts` vale para a web e o Roblox e sempre gera o mesmo
   mapa. A web está em `src/components/WorldViewport.tsx`; o Roblox, em
-  `src/game/worldLuau.ts` (scripts `KingshotMundo` e `KingshotMundoDados`).
+  `src/game/worldLuau.ts` (scripts `KingshotMundo`, `KingshotMundoDados` e `KingshotMundoCenario`).
 - **Desempenho:** no Roblox as peças são criadas só no aparelho do jogador, em blocos de
   128 studs perto da câmera; na web o mapa é desenhado em grupos instanciados.
 - **Seu reino:** cinco versões, uma a cada 5 níveis do Castelo (casa de palha, casarão,
   fortaleza, cidadela e palácio), sem torres nos cantos.
+- **Regiões:** cada uma tem a sua mistura de pinheiros e de detalhes no chão: Campos Gerais
+  abertos e claros, com flores; Mata das Araucárias fechada e escura, com tocos, troncos e
+  cogumelos; Serra com pinheiros altos e pedras; Cerrado com árvores claras e capim dourado;
+  Chapada com pouca árvore, pedra e capim seco.
 - **Trocas de cena:** a tela do carregamento de entrada cobre tudo antes de a cena mudar
   (ir ao Mundo, voltar e visitar uma base). Ao sair de uma visita, o jogador volta ao mesmo
   ponto e à mesma base do Mundo; visita aberta pelo Placar volta para o Placar.

@@ -42,11 +42,23 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `kingdomBuildingsSpec.ts`               | `KingshotPrefabs` (obras e muralha)    | `kingshotPrefabs.ts` |
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
 | `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
-| `worldMapSpec.ts`                       | `KingshotMundoDados` (Mapa do Mundo)   | `worldLuau.ts`      |
+| `worldMapSpec.ts`                       | `KingshotMundoDados` e `KingshotMundoCenario` (Mapa do Mundo) | `worldLuau.ts` |
+| `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
 
 (Os arquivos estão em `src/game/`.)
+
+Visual (pedido do dono):
+
+- Árvores são só pinheiros facetados (`pineTrees.ts`): quatro formatos e três tons. Plantas,
+  feno, arbustos e manchas de chão são blocos. Não usar árvore redonda, amarela nem formas
+  circulares na vegetação, nas roças e no chão.
+- Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
+  Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
+  Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.
+- O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
+  caracteres por script.
 
 Cuidados:
 
