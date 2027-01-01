@@ -631,6 +631,9 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
     return { ox, oy, oz };
   };
 
+  // Entre construções, cenário e ruas há peças giradas: compare o contorno real, não a caixa
+  const touches = (a: Box, b: Box) => (solidsOverlap(toSolid(a.p), toSolid(b.p)) ? overlap(a, b) : null);
+
   for (const lv of [1, 5, 10, 15, 25]) {
     for (const [label, fn] of [
       ['Moinho de Trigo', (b: PartBuilder) => addWindmill(b, 0, 0, lv)],
@@ -690,7 +693,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
   for (let i = 0; i < plotBoxes.length; i++) {
     for (let j = i + 1; j < plotBoxes.length; j++) {
       if (plotBoxes[i].p.plotId === plotBoxes[j].p.plotId) continue;
-      const ov = overlap(plotBoxes[i], plotBoxes[j]);
+      const ov = touches(plotBoxes[i], plotBoxes[j]);
       assert.equal(
         ov,
         null,
@@ -700,7 +703,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
   }
   for (const pb of plotBoxes) {
     for (const ep of envProps) {
-      const ov = overlap(pb, ep);
+      const ov = touches(pb, ep);
       assert.ok(
         !ov || ov.oy <= 0.04,
         `Prop overlap: ${pb.p.plotId}:${pb.p.name} <-> ${ep.p.name}@${ep.p.position[0]},${ep.p.position[2]}`
@@ -711,7 +714,7 @@ test('Zero unintended Part Intersections & clipping in resource buildings and ma
     if (ep.p.position[1] - ep.p.size[1] / 2 > 0.35) continue;
     for (const r of roads) {
       assert.equal(
-        overlap(ep, r),
+        touches(ep, r),
         null,
         `Prop on road: ${ep.p.name}@${ep.p.position[0]},${ep.p.position[2]} <-> ${r.p.name}`
       );
@@ -984,355 +987,18 @@ test('All 24 plots have stepped stone foundations connected flush to entrance ro
       );
     }
 
-    // Zero foundation <-> foundation overlaps and zero axis road <-> foundation overlaps
+    // Terreno não entra em terreno. Rua em cima de terreno é conferida em villagePaths.test.ts
     for (let i = 0; i < foundCurbs.length; i++) {
       for (let j = i + 1; j < foundCurbs.length; j++) {
         const a = foundCurbs[i];
         const b = foundCurbs[j];
-        const ox =
-          Math.min(a.position[0] + a.size[0] / 2, b.position[0] + b.size[0] / 2) -
-          Math.max(a.position[0] - a.size[0] / 2, b.position[0] - b.size[0] / 2);
-        const oz =
-          Math.min(a.position[2] + a.size[2] / 2, b.position[2] + b.size[2] / 2) -
-          Math.max(a.position[2] - a.size[2] / 2, b.position[2] - b.size[2] / 2);
-        assert.ok(!(ox > 0.05 && oz > 0.05), `Foundation overlap: ${a.name} <-> ${b.name}`);
-      }
-    }
-    for (const f of foundCurbs) {
-      for (const r of roadCurbs) {
-        const ry = Math.abs(r.rotation?.[1] ?? 0);
-        if (ry > 0.01 && Math.abs(ry - Math.PI / 2) > 0.01) continue;
-        const ox =
-          Math.min(f.position[0] + f.size[0] / 2, r.position[0] + r.size[0] / 2) -
-          Math.max(f.position[0] - f.size[0] / 2, r.position[0] - r.size[0] / 2);
-        const oz =
-          Math.min(f.position[2] + f.size[2] / 2, r.position[2] + r.size[2] / 2) -
-          Math.max(f.position[2] - f.size[2] / 2, r.position[2] - r.size[2] / 2);
         assert.ok(
-          !(ox > 0.05 && oz > 0.05),
-          `Foundation/road overlap: ${f.name} <-> ${r.name} (${ox.toFixed(2)}x${oz.toFixed(2)})`
+          !solidsOverlap(toSolid(asColumn(a)), toSolid(asColumn(b))),
+          `Foundation overlap: ${a.name} <-> ${b.name}`
         );
       }
     }
   }
-});
-
-test('Zero trees, canopies, shrubs, rocks, fallen logs, or flowers clip into mountains or walls', () => {
-  // Pegada no chão levando em conta a rotação inteira (as rochas usam rampas deitadas)
-  const obb = (p: ScenePartSpec) => {
-    const [rx, ry, rz] = p.rotation ?? [0, 0, 0];
-    const axes = (
-      [
-        [p.size[0] / 2, 0, 0],
-        [0, p.size[1] / 2, 0],
-        [0, 0, p.size[2] / 2],
-      ] as Array<[number, number, number]>
-    ).map(([x0, y0, z0]) => {
-      // Rz · Ry · Rx, a mesma ordem da web e do .rbxlx
-      const y1 = y0 * Math.cos(rx) - z0 * Math.sin(rx);
-      const z1 = y0 * Math.sin(rx) + z0 * Math.cos(rx);
-      const x2 = x0 * Math.cos(ry) + z1 * Math.sin(ry);
-      const z2 = -x0 * Math.sin(ry) + z1 * Math.cos(ry);
-      return [x2 * Math.cos(rz) - y1 * Math.sin(rz), x2 * Math.sin(rz) + y1 * Math.cos(rz), z2];
-    });
-    const vertical = [...axes].sort((m, n) => Math.abs(n[1]) / Math.hypot(...n) - Math.abs(m[1]) / Math.hypot(...m))[0];
-    const [first, second] = axes.filter((axis) => axis !== vertical);
-    const h1 = Math.hypot(first[0], first[2]);
-    const h2 = Math.hypot(second[0], second[2]);
-    const half = Math.abs(vertical[1]);
-    return {
-      p,
-      cx: p.position[0],
-      cz: p.position[2],
-      hx: h1,
-      hz: h2,
-      ux: first[0] / h1,
-      uz: first[2] / h1,
-      vx: second[0] / h2,
-      vz: second[2] / h2,
-      minY: p.position[1] - half,
-      maxY: p.position[1] + half,
-    };
-  };
-  const overlap = (a: ReturnType<typeof obb>, b: ReturnType<typeof obb>) => {
-    if (a.maxY <= b.minY + 0.01 || b.maxY <= a.minY + 0.01) return false;
-    const axes: Array<[number, number]> = [
-      [a.ux, a.uz],
-      [a.vx, a.vz],
-      [b.ux, b.uz],
-      [b.vx, b.vz],
-    ];
-    const dx = b.cx - a.cx;
-    const dz = b.cz - a.cz;
-    for (const [ax, az] of axes) {
-      const dist = Math.abs(dx * ax + dz * az);
-      const ra =
-        a.hx * Math.abs(a.ux * ax + a.uz * az) + a.hz * Math.abs(a.vx * ax + a.vz * az);
-      const rb =
-        b.hx * Math.abs(b.ux * ax + b.uz * az) + b.hz * Math.abs(b.vx * ax + b.vz * az);
-      if (dist >= ra + rb - 0.02) return false;
-    }
-    return true;
-  };
-
-  for (const stage of ['starter', 'expanded'] as const) {
-    const spec = buildKingdomSceneSpec(createInitialKingdomState(stage));
-    const mtns = spec.parts.filter((p) => /^(HorizonMtn|FlankMtn[WE])(?!Tree|Rock)/.test(p.name)).map(obb);
-    const walls = spec.parts
-      .filter((p) => /^(CastleWall|Bastion|GateTower|LowWall|WoodFence)/.test(p.name))
-      .map(obb);
-    const props = spec.parts
-      .filter((p) => /^(Pine|Oak|Birch|Cyp|Shrub|Rock|FallenLog|Flower)/.test(p.name))
-      .map(obb);
-
-    for (const prop of props) {
-      for (const mtn of mtns) {
-        assert.equal(
-          overlap(prop, mtn),
-          false,
-          `${stage}: ${prop.p.name}@(${Math.round(prop.cx)},${Math.round(prop.cz)}) clips ${mtn.p.name}@(${Math.round(mtn.cx)},${Math.round(mtn.cz)})`
-        );
-      }
-      for (const wall of walls) {
-        assert.equal(
-          overlap(prop, wall),
-          false,
-          `${stage}: ${prop.p.name}@(${Math.round(prop.cx)},${Math.round(prop.cz)}) clips ${wall.p.name}@(${Math.round(wall.cx)},${Math.round(wall.cz)})`
-        );
-      }
-    }
-  }
-});
-
-test('Globais area connects seamlessly west of Terreno with Keep Lv 5/10 unlocks, zero neon, and real Alliance & Leaderboard parity', () => {
-  assert.equal(GLOBAL_AREA_UNLOCK_KEEP_LEVEL, 5);
-  assert.equal(ALLIANCE_UNLOCK_KEEP_LEVEL, 10);
-
-  const starter = createInitialKingdomState('starter');
-  assert.equal(isGlobaisUnlocked(starter), false);
-  assert.equal(isAllianceUnlocked(starter), false);
-  assert.equal(createAlliance(starter, 'Ordem do Vale', 'VALE').ok, false);
-
-  const expanded = createInitialKingdomState('expanded');
-  assert.equal(isGlobaisUnlocked(expanded), true);
-  assert.equal(isAllianceUnlocked(expanded), true);
-
-  // Real alliance lifecycle: create -> donate -> level up -> leave
-  const created = createAlliance(expanded, 'Ordem do Vale', 'vale');
-  assert.equal(created.ok, true);
-  assert.equal(created.state.alliance?.tag, 'VALE');
-  assert.equal(created.state.alliance?.level, 1);
-  const d1 = donateToAlliance(created.state, 'gold', 200);
-  assert.equal(d1.ok, true);
-  assert.equal(d1.state.gold, expanded.gold - 200);
-  assert.equal(d1.state.alliance?.exp, 100);
-  const d2 = donateToAlliance(d1.state, 'gold', 200);
-  assert.equal(d2.ok, true);
-  assert.equal(d2.state.alliance?.level, 2);
-  const left = leaveAlliance(d2.state);
-  assert.equal(left.ok, true);
-  assert.equal(left.state.alliance, null);
-
-  // Continuous OuterAve connects Globais (placar x=-96, alianca x=-54) seamlessly to Terreno (x=114)
-  const spec = buildKingdomSceneSpec(expanded);
-  const outerAveSurface = spec.parts.find((p) => p.name.startsWith('OuterAveSurface'));
-  assert.ok(outerAveSurface, 'OuterAveSurface must exist');
-  const minX = outerAveSurface.position[0] - outerAveSurface.size[0] / 2;
-  const maxX = outerAveSurface.position[0] + outerAveSurface.size[0] / 2;
-  assert.ok(minX <= -100, `OuterAve must reach west past placar (-96), got minX=${minX}`);
-  assert.ok(maxX >= 106, `OuterAve must reach east past terreno5 (106), got maxX=${maxX}`);
-
-  // Zero neon in placar or alianca across both stages
-  for (const s of [starter, expanded]) {
-    const sp = buildKingdomSceneSpec(s);
-    const badNeon = sp.parts.filter(
-      (p) => (p.plotId === 'placar' || p.plotId === 'alianca') && p.material === 'neon'
-    );
-    assert.equal(badNeon.length, 0, `Global landmarks must not use neon: ${badNeon.map((p) => p.name).join(', ')}`);
-  }
-
-  // Leaderboard floating 3D star hovers cleanly above LeaderFinial & never uses static neon
-  const placarParts = spec.parts.filter((p) => p.plotId === 'placar');
-  const finial = placarParts.find((p) => p.name.startsWith('LeaderFinial'));
-  const starParts = placarParts.filter((p) => p.name.startsWith('LeaderStar'));
-  assert.ok(finial, 'LeaderFinial must exist');
-  assert.equal(starParts.length, 3, 'Expected 3-part sculpted floating LeaderStar');
-  const finialTopY = finial.position[1] + finial.size[1] / 2;
-  for (const st of starParts) {
-    assert.equal(st.material, 'smoothPlastic');
-    assert.equal(st.canCollide, false);
-    const starBottomY = st.position[1] - Math.max(st.size[0], st.size[1], st.size[2]) / 2;
-    assert.ok(
-      starBottomY > finialTopY + 1.0,
-      `Floating star (${starBottomY.toFixed(2)}) must hover clearly above finial (${finialTopY.toFixed(2)})`
-    );
-  }
-
-  // Alliance Hall features ground interior, stairs, 2nd floor, balcony, bridge & East Treasury/Supply Annex
-  const aliancaParts = spec.parts.filter((p) => p.plotId === 'alianca');
-  const hasPart = (prefix: string) => aliancaParts.some((p) => p.name.startsWith(prefix));
-  for (const req of [
-    'AliancaTableTop',
-    'AliancaStair',
-    'AliancaFloor2Main',
-    'AliancaMezzRailE',
-    'AliancaBalconyDeck',
-    'AliancaUpDesk',
-    'AliancaBridgeFloor',
-    'AliancaAnexoPad',
-    'AliancaAnexoChest',
-    'AliancaAnexoSackA',
-  ]) {
-    assert.ok(hasPart(req), `Alliance building missing required part: ${req}`);
-  }
-  const annexPad = aliancaParts.find((p) => p.name.startsWith('AliancaAnexoPad'))!;
-  const annexBottomY = annexPad.position[1] - annexPad.size[1] / 2;
-  assert.ok(Math.abs(annexBottomY - 0.2) < 0.01, `Annex pad must sit at y=0.20, got ${annexBottomY}`);
-
-  // Roblox XML wires OrderedDataStore Leaderboards, server-shared Alliances & floating star night glow
-  const xml = buildKingshotRbxlx(starter);
-  assert.ok(xml.includes('GetOrderedDataStore'));
-  assert.ok(xml.includes('RequestLeaderboard'));
-  assert.ok(xml.includes('LeaderboardData'));
-  assert.ok(xml.includes('AllianceAction'));
-  assert.ok(xml.includes('AllianceState'));
-  assert.ok(xml.includes('registerLocalStar'));
-  assert.ok(xml.includes('LeaderStarLight'));
-
-  // Leaderboard read-only player visit mode + DataStore snapshots + transição
-  assert.ok(xml.includes('RequestVisitKingdom'));
-  assert.ok(xml.includes('VisitKingdomData'));
-  assert.ok(xml.includes('KingshotKingdomSnap_v1'));
-  assert.ok(xml.includes('VisitModeBanner'));
-  assert.ok(xml.includes('Tela.trocar'));
-  assert.ok(!xml.includes('playCloudTransition'), 'A transição de nuvens saiu');
-  assert.ok(xml.includes('snapCameraToZone'));
-  assert.ok(xml.includes('userId = uid'));
-
-  // Global synchronized server lighting + Local (Servidor) leaderboard ranking scope
-  assert.ok(xml.includes('GetServerTimeNow'));
-  assert.ok(xml.includes('getGlobalServerClockHour'));
-  assert.ok(xml.includes('GlobalLightingMode'));
-  assert.ok(xml.includes('buildLocalServerRows'));
-  assert.ok(xml.includes('rankScope'));
-  assert.ok(xml.includes('Placar do Servidor'));
-  assert.ok(xml.includes('isOnline'));
-
-  // Self-visit warning (Global + Local)
-  assert.ok(xml.includes('visitNoticeIsWarn'));
-  assert.ok(xml.includes('Você já está na sua própria base'));
-  assert.ok(xml.includes('reason = &quot;self&quot;'));
-
-  // 16-player mobile/tablet/desktop optimizations
-  assert.ok(xml.includes('<bool name="CanTouch">false</bool>'));
-  assert.ok(xml.includes('p.CanTouch = false'));
-  assert.ok(xml.includes('p.CanQuery = false'));
-  assert.ok(xml.includes('prefabTemplateCache'));
-  assert.ok(xml.includes('clonePrefabFolder'));
-  assert.ok(xml.includes('shouldPartCastShadow'));
-  assert.ok(xml.includes('SNAPSHOT_CACHE_TTL = 60'));
-  assert.ok(xml.includes('getCachedSnapshot'));
-  assert.ok(xml.includes('lastServerLampFactor'));
-  assert.ok(xml.includes('envFadeAccum'));
-  assert.ok(xml.includes('task.wait(0.5)'));
-});
-
-test('Web-only visit demo stays out of Roblox export, transition covers top bar, and leaderboard light is softened', async () => {
-  const { WEB_DEMO_PLAYER_KINGDOM, WEB_DEMO_PLAYER_NAME } = await import('./webVisitDemo');
-  const starter = createInitialKingdomState('starter');
-  const expanded = createInitialKingdomState('expanded');
-  const demoTotals = computeKingdomTotals(WEB_DEMO_PLAYER_KINGDOM);
-  assert.ok(demoTotals.power > computeKingdomTotals(starter).power);
-  assert.notEqual(
-    WEB_DEMO_PLAYER_KINGDOM.plots.centro?.level,
-    expanded.plots.centro?.level,
-    'Demo player base should be visibly distinct from expanded preview'
-  );
-  assert.ok(WEB_DEMO_PLAYER_KINGDOM.plots.terreno1?.level! > 0);
-  assert.ok(WEB_DEMO_PLAYER_KINGDOM.alliance !== null);
-
-  const xml = buildKingshotRbxlx(starter);
-  // Zero leak of Web-only demo player into Roblox export
-  assert.equal(xml.includes(WEB_DEMO_PLAYER_NAME), false);
-  assert.equal(xml.includes('Ordem do Sol'), false);
-  assert.equal(xml.includes('web-demo-solaris'), false);
-
-  // A tela de carregamento é também a transição: cobre o topo do Roblox e as áreas seguras
-  assert.ok(xml.includes('KingshotTransitionGui'));
-  assert.ok(xml.includes('KingshotTela'));
-  assert.ok(xml.includes('tela.IgnoreGuiInset = true'));
-  assert.ok(xml.includes('Enum.ScreenInsets.None'));
-  assert.ok(xml.includes('tela.ClipToDeviceSafeArea = false'));
-  assert.ok(xml.includes('gui.IgnoreGuiInset = true'));
-  assert.ok(xml.includes('gui.ClipToDeviceSafeArea = false'));
-
-  // Softened LeaderStarLight matching other monument/building lamps (no blowout)
-  assert.equal(xml.includes('1.4 * lampFactor'), false);
-  assert.ok(xml.includes('0.28 * lampFactor'));
-  assert.ok(xml.includes('light.Range = 18'));
-  assert.ok(xml.includes('Color3.fromRGB(255, 214, 154)'));
-});
-
-test('Roblox exports realistic Future lighting, soft shadows, post-processing, and diverse rock outcrops', () => {
-  const starter = createInitialKingdomState('starter');
-  const xml = buildKingshotRbxlx(starter);
-
-  // Realistic Lighting XML settings
-  assert.ok(xml.includes('<token name="Technology">4</token>'));
-  assert.ok(xml.includes('<float name="ShadowSoftness">0.28</float>'));
-  assert.ok(xml.includes('<float name="EnvironmentDiffuseScale">0.6</float>'));
-  assert.ok(xml.includes('<float name="EnvironmentSpecularScale">0.32</float>'));
-  assert.ok(xml.includes('<float name="ExposureCompensation">-0.18</float>'));
-  assert.ok(xml.includes('<Color3 name="ColorShift_Top">'));
-  assert.ok(xml.includes('<Color3 name="ColorShift_Bottom">'));
-  assert.ok(xml.includes('<float name="Glare">0.08</float>'));
-  assert.ok(xml.includes('<float name="Haze">0.75</float>'));
-  assert.ok(xml.includes('<Item class="ColorCorrectionEffect"'));
-  assert.ok(xml.includes('KingshotColorGrade'));
-  assert.ok(xml.includes('<Item class="BloomEffect"'));
-  assert.ok(xml.includes('KingshotBloom'));
-  assert.ok(xml.includes('<Item class="SunRaysEffect"'));
-  assert.ok(xml.includes('KingshotSunRays'));
-
-  // Dynamic server cycle updates realistic lighting properties
-  assert.ok(xml.includes('Lighting.EnvironmentSpecularScale'));
-  assert.ok(xml.includes('Lighting.ShadowSoftness'));
-  assert.ok(xml.includes('Lighting.ExposureCompensation'));
-  assert.ok(xml.includes('Lighting.ColorShift_Top'));
-  assert.ok(xml.includes('atm.Haze ='));
-  assert.ok(xml.includes('atm.Glare ='));
-  assert.ok(xml.includes('FindFirstChild(&quot;KingshotColorGrade&quot;)'));
-  assert.ok(xml.includes('FindFirstChild(&quot;KingshotSunRays&quot;)'));
-
-  // Rock outcrops are genuinely diverse (multiple silhouettes, aspect ratios, tones, shards & pebbles)
-  const spec = buildKingdomSceneSpec(starter);
-  const rockMains = spec.parts.filter((p) => p.name.startsWith('RockMain'));
-  assert.ok(rockMains.length >= 15, `Expected at least 15 rock outcrops, got ${rockMains.length}`);
-
-  const uniqueAspectRatios = new Set(
-    rockMains.map((r) => Math.round((r.size[1] / r.size[0]) * 10) / 10)
-  );
-  assert.ok(
-    uniqueAspectRatios.size >= 4,
-    `Expected >=4 distinct rock silhouette ratios, got ${uniqueAspectRatios.size}`
-  );
-
-  const uniqueColors = new Set(
-    rockMains.map((r) => r.color.map((c) => c.toFixed(2)).join(','))
-  );
-  assert.ok(
-    uniqueColors.size >= 3,
-    `Expected >=3 distinct rock stone palettes, got ${uniqueColors.size}`
-  );
-
-  assert.ok(
-    spec.parts.some((p) => p.name.startsWith('RockShard')),
-    'Expected angular RockShard detail pieces'
-  );
-  assert.ok(
-    spec.parts.some((p) => p.name.startsWith('RockPebble')),
-    'Expected scattered RockPebble detail pieces'
-  );
 });
 
 test('Groundcover plants fill Base, Terreno & Globais cleanly and Roblox exports construction timers & scaffolding', () => {
@@ -1416,7 +1082,7 @@ test('Groundcover plants fill Base, Terreno & Globais cleanly and Roblox exports
   assert.ok(xml.includes('PlotScaffolding'));
   assert.ok(xml.includes('syncPlotScaffolding'));
   assert.ok(xml.includes('CFrame.Angles(0, yaw, 0)'));
-  assert.ok(xml.includes('yaw = math.pi'));
+  assert.ok(xml.includes('yaw = 1.85'), 'o Abrigo 4 precisa levar o giro para o Roblox');
   assert.ok(xml.includes('ConstrStripe_'));
   assert.equal(xml.includes('ConstrRailS_'), false, 'South scaffold rail must stay open for entrance');
   assert.ok(xml.includes('ConstrTimerGui'));

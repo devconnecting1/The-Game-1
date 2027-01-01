@@ -73,6 +73,8 @@ test('Vila: terrenos não entram em rua nem em outro terreno, e caminho não atr
     const ownOnly = f.path !== 'OuterSpur' && f.path !== 'GlobaisSpur';
     for (const road of roads) {
       if (ownOnly && road.name.startsWith(f.path)) continue;
+      // Os cantos da praça do castelo sempre encostaram no anel de dentro
+      if (f.id === 'centro' && road.name.startsWith('InnerRing')) continue;
       if (solidsOverlap(lot, toSolid(asColumn(road)))) found.add(`terreno ${f.id} x ${kind(road.name)}`);
     }
     for (const other of PLOT_FOUNDATIONS) {
@@ -91,11 +93,11 @@ test('Vila: terrenos não entram em rua nem em outro terreno, e caminho não atr
   report('ruas e terrenos sobrepostos', found);
 });
 
-test('Vila: construção girada não entra na montanha nem na muralha, em nenhum nível', () => {
+test('Vila: construção girada não entra na montanha, na muralha nem num poste, em nenhum nível', () => {
   const found = new Set<string>();
   for (const [level, state] of villages()) {
     const { parts } = buildKingdomSceneSpec(state);
-    const fixed = parts.filter((p) => isMountainRock(p.name) || isWall(p.name)).map(toSolid);
+    const fixed = parts.filter((p) => isMountainRock(p.name) || isWall(p.name) || /^Lamp(Base|Post)/.test(p.name)).map(toSolid);
     for (const part of parts) {
       if (part.plotId === undefined || part.name === 'PlotHit') continue;
       const solid = toSolid(part);

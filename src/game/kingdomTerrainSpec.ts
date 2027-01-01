@@ -101,6 +101,10 @@ export function plotDoor(f: PlotFoundationDef): { at: [number, number]; out: [nu
   return { at: [f.x + out[0] * half, f.z + out[1] * half], out };
 }
 
+/** A avenida é larga; os caminhos que saem dela também. */
+export const plotPathWidth = (f: PlotFoundationDef): number =>
+  f.path === 'OuterSpur' || f.path === 'GlobaisSpur' ? 3.8 : 2.8;
+
 /**
  * Traçado do caminho: sai reto da porta e faz uma curva suave até a rua. Os dois primeiros
  * pontos são o trecho reto; o último fica no meio da rua.
@@ -108,7 +112,8 @@ export function plotDoor(f: PlotFoundationDef): { at: [number, number]; out: [nu
 export function plotPathPoints(f: PlotFoundationDef): Array<[number, number]> {
   const { at, out } = plotDoor(f);
   const end = f.road;
-  const stub = Math.min(2.2, Math.hypot(end[0] - at[0], end[1] - at[1]) / 2);
+  // O trecho reto é maior que o raio da junta redonda, para ela não subir no terreno
+  const stub = Math.min(plotPathWidth(f) / 2 + 0.75, Math.hypot(end[0] - at[0], end[1] - at[1]) * 0.6);
   const start: [number, number] = [at[0] + out[0] * stub, at[1] + out[1] * stub];
   const reach = Math.hypot(end[0] - start[0], end[1] - start[1]);
   const pull: [number, number] = [start[0] + out[0] * reach * 0.45, start[1] + out[1] * reach * 0.45];
@@ -374,7 +379,8 @@ function addRoadPolyline(
  * Caminho da porta até a rua. O trecho reto começa na borda do terreno e cada camada entra o
  * mesmo passo das camadas dele (0,7), para não brigar de face; o resto é a curva.
  */
-function addDoorPath(b: PartBuilder, f: PlotFoundationDef, width: number): void {
+function addDoorPath(b: PartBuilder, f: PlotFoundationDef): void {
+  const width = plotPathWidth(f);
   const [at, start, ...curve] = plotPathPoints(f);
   const dx = start[0] - at[0];
   const dz = start[1] - at[1];
@@ -1116,11 +1122,7 @@ export function buildKingdomTerrain(b: PartBuilder): void {
   addRoadPolyline(b, [[14, 14], [26, 26], [34, 28], [36, 40]], lane, 'SELane');
 
   // Um caminho da porta de cada construção até a rua dela
-  const spurW = 2.8;
-  for (const f of PLOT_FOUNDATIONS) {
-    const onAvenue = f.path === 'OuterSpur' || f.path === 'GlobaisSpur';
-    addDoorPath(b, f, onAvenue ? 3.8 : spurW);
-  }
+  for (const f of PLOT_FOUNDATIONS) addDoorPath(b, f);
 
   // Estrada real: sai do anel, passa pelo portão e chega à avenida do Terreno
   const outerW = 5.2;
