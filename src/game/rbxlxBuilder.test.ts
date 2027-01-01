@@ -26,6 +26,7 @@ import {
   trainTroop,
   upgradePlot,
 } from './kingdomState';
+import { ROBLOX_CLOUD_TEXTURE } from './clouds';
 import { addSawmill, addSmelter, addWindmill } from './kingdomBuildingsSpec';
 import { PLOT_FOUNDATIONS } from './kingdomTerrainSpec';
 import { buildKingshotRbxlx } from './rbxlxBuilder';
@@ -194,7 +195,6 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
   // Zero legacy assets / forbidden instances
   for (const forbidden of [
     'rbxassetid://',
-    'class="Texture"',
     'class="Decal"',
     'class="PointLight"',
     'PortalDungeonSystem',
@@ -205,6 +205,12 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
   ]) {
     assert.ok(!starterXml.includes(forbidden), `Forbidden legacy token found: ${forbidden}`);
   }
+  // A única textura permitida é a das nuvens, que vem dentro do próprio Roblox
+  assert.equal(
+    (starterXml.match(/class="Texture"/g) ?? []).length,
+    starterXml.split(`<url>${ROBLOX_CLOUD_TEXTURE}</url>`).length - 1,
+    'Only the built-in cloud texture is allowed'
+  );
 
   // Balanced <Item> tags
   const opens = (starterXml.match(/<Item /g) ?? []).length;
@@ -841,8 +847,8 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
   // 6. Exported Roblox XML has 1200s day/night cycle, cloud drift/fade, CastShadow=false, CanQuery=false
   const xml = buildKingshotRbxlx(createInitialKingdomState('starter'));
   assert.ok(xml.includes('DAY_NIGHT_CYCLE_SECONDS = 1200'));
-  assert.ok(xml.includes('CLOUD_OUTER_OPACITY = 0.52'));
-  assert.ok(xml.includes('CLOUD_REGION_OPACITY = 0.14'));
+  assert.ok(xml.includes('CLOUD_OUTER_OPACITY = 0.88'));
+  assert.ok(xml.includes('CLOUD_REGION_OPACITY = 0.34'));
   assert.ok(xml.includes('<bool name="CastShadow">false</bool>'));
   assert.ok(xml.includes('<bool name="CanQuery">false</bool>'));
 
