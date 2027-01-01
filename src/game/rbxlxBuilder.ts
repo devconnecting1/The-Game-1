@@ -4,6 +4,7 @@ import {
   type ScenePartSpec,
   type SceneSpec,
 } from './sceneSpec';
+import { ROBLOX_CLOUD_TEXTURE } from './clouds';
 import { createInitialKingdomState, type KingdomState } from './kingdomState';
 import {
   buildKingshotClientLuau,
@@ -130,7 +131,8 @@ function serializePart(part: ScenePartSpec): string {
         <bool name="Neutral">true</bool>`
       : '';
 
-  const isCloud = part.name.startsWith('SkyCloud');
+  // Folha de nuvem: a peça some e quem aparece é a textura na face de cima
+  const isCloud = part.cloud !== undefined;
   const maxDim = Math.max(sx, sy, sz);
   const isNoShadowProp =
     isCloud ||
@@ -186,9 +188,28 @@ function serializePart(part: ScenePartSpec): string {
         <token name="RightSurface">0</token>
         <token name="FrontSurface">0</token>
         <token name="BackSurface">0</token>
-        <float name="Transparency">${fmt(transparency)}</float>
+        <float name="Transparency">${fmt(isCloud ? 1 : transparency)}</float>
       </Properties>
+      ${isCloud ? cloudTextureXml(part, transparency) : ''}
     </Item>`;
+}
+
+function cloudTextureXml(part: ScenePartSpec, transparency: number): string {
+  const [sx, , sz] = part.size;
+  const [r, g, b] = part.color;
+  return `<Item class="Texture" referent="${nextRef('TEX')}">
+        <Properties>
+          <string name="Name">Nuvem</string>
+          <Content name="Texture"><url>${ROBLOX_CLOUD_TEXTURE}</url></Content>
+          <token name="Face">1</token>
+          <float name="StudsPerTileU">${fmt(sx)}</float>
+          <float name="StudsPerTileV">${fmt(sz)}</float>
+          <Color3 name="Color3">
+            <R>${fmt(r)}</R><G>${fmt(g)}</G><B>${fmt(b)}</B>
+          </Color3>
+          <float name="Transparency">${fmt(transparency)}</float>
+        </Properties>
+      </Item>`;
 }
 
 const MUTABLE_WALL_PREFIXES = [

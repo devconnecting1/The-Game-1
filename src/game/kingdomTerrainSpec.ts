@@ -1,3 +1,4 @@
+import { CLOUD_SHADOW, CLOUD_SHADOW_ALPHA, CLOUD_SHADOW_OFFSET } from './clouds';
 import { CLOUD_CLUSTERS, cloudPuffs, computeCloudOpacity, REGION_STREET_LAMPS } from './dayNightCycle';
 import { addFrontierWall } from './kingdomBuildingsSpec';
 import {
@@ -1704,23 +1705,38 @@ export function buildKingdomTerrain(b: PartBuilder): void {
   addValleyMountains(b);
   addHighlands(b);
 
-  // Lowered soft translucent sky clouds that drift slowly & fade over built regions
+  // Nuvens que passam devagar e ficam leves sobre a área construída, com a sombra no chão
   for (const c of CLOUD_CLUSTERS) {
-    const tr = Math.round((1 - computeCloudOpacity(c.x, c.z)) * 100) / 100;
-    cloudPuffs(c).forEach((puff, i) => {
+    const opacity = computeCloudOpacity(c.x, c.z);
+    const sheet = (alpha: number) => Math.round((1 - opacity * alpha) * 1000) / 1000;
+    const puffs = cloudPuffs(c);
+    puffs.forEach((puff, i) => {
       b.box(
         `${i === 0 ? 'SkyCloud' : 'SkyCloudTop'}_${c.id}`,
         c.x + puff.dx,
         c.y + puff.dy,
-        c.z,
+        c.z + puff.dz,
+        puff.w,
+        0.2,
         puff.d,
-        puff.h,
-        puff.d,
-        KPAL.cloudWhite,
+        puff.color,
         'smoothPlastic',
-        { canCollide: false, transparency: tr, shape: 'cylinder' }
+        { canCollide: false, transparency: sheet(puff.alpha), rotation: [0, puff.yaw, 0], cloud: puff.variant }
       );
     });
+    const belly = puffs[0];
+    b.box(
+      `SkyShade_${c.id}`,
+      c.x + CLOUD_SHADOW_OFFSET.x,
+      0.7,
+      c.z + CLOUD_SHADOW_OFFSET.z,
+      belly.w,
+      0.2,
+      belly.d,
+      CLOUD_SHADOW,
+      'smoothPlastic',
+      { canCollide: false, transparency: sheet(CLOUD_SHADOW_ALPHA), cloud: belly.variant }
+    );
   }
 
   // === REGION STREET LAMPS (auto dusk-to-dawn weak globalized lighting across Base & Terreno) ===

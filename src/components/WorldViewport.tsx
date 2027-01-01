@@ -11,6 +11,8 @@ import {
   TOON_FILL,
   TOON_SUN,
 } from './BaseplateViewport';
+import { createWorldClouds } from './cloudMeshes';
+import { WORLD_CLOUDS, WORLD_CLOUDS_TOUCH } from '../game/clouds';
 import { advanceClockTime, getDayNightLighting } from '../game/dayNightCycle';
 import { debugWarn } from '../game/debugLog';
 import type { RGB, ScenePartSpec } from '../game/sceneTypes';
@@ -337,6 +339,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const materials = { comum: toonMat, janela: windowMat, fogo: fireMat };
     const mistColor = { value: new THREE.Vector3(1, 1, 1) };
     [toonMat, windowMat, fireMat, inkMat].forEach((m) => addEdgeMist(m, mistColor));
+    // No toque, menos nuvens soltas para o desenho continuar leve
+    const worldClouds = createWorldClouds(scene, WORLD_MIST_START, coarse ? WORLD_CLOUDS_TOUCH : WORLD_CLOUDS.count);
 
     const buildMeshes = (parts: WorldPart[]): THREE.InstancedMesh[] => {
       const buckets = new Map<string, ScenePartSpec[]>();
@@ -537,6 +541,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       const lift = 0.35 * (1 - st.nightGlowFactor);
       const [mr, mg, mb] = st.skyHorizon.map((c) => c + (1 - c) * lift);
       mistColor.value.set(mr, mg, mb);
+      worldClouds.tint(st.cloudTint, [mr, mg, mb]);
       (scene.background as THREE.Color).setRGB(mr, mg, mb, THREE.SRGBColorSpace);
       fog.color.copy(srgb(st.fogColor));
       // A câmera do mundo fica mais longe que a da vila: menos névoa
@@ -693,6 +698,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       sun.position.set(sx + (lx / len) * 360, (ly / len) * 360, sz + (lz / len) * 360);
       sun.target.position.set(sx, 0, sz);
       stepTeams();
+      // Relógio de verdade: no Roblox é o do servidor, então as nuvens batem
+      worldClouds.update(Date.now() / 1000, controls.target, camera.position.distanceTo(controls.target));
       camera.updateMatrixWorld();
       updateLabels();
       renderer.render(scene, camera);
@@ -717,6 +724,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       [...baseMeshes, ...[...shown.values(), ...kept.values()].flat(), ...cityMeshes].forEach((m) => m.dispose());
       Object.values(shapes).forEach((g) => g.dispose());
       [toonMat, windowMat, fireMat, inkMat, ramp].forEach((d) => d.dispose());
+      worldClouds.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

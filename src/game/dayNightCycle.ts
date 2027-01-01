@@ -8,6 +8,7 @@
  *   - 20 real minutes full 24h cycle (1200s)
  */
 
+import { cumulusSprites, type CloudSprite } from './clouds';
 import type { RGB } from './sceneTypes';
 
 export const DAY_DURATION_SECONDS = 600;
@@ -58,8 +59,8 @@ export const CLOUD_FADE_REGIONS: CloudRegionBounds[] = [
   { minX: -124, maxX: -26, minZ: 98, maxZ: 168 }, // Globais district (Leaderboards & Alliance)
 ];
 
-export const CLOUD_OUTER_OPACITY = 0.52; // Soft translucent clouds outside built zones
-export const CLOUD_REGION_OPACITY = 0.14; // Very subtle veil when passing over buildings
+export const CLOUD_OUTER_OPACITY = 0.88; // Nuvem cheia fora da área construída
+export const CLOUD_REGION_OPACITY = 0.34; // Sobre os prédios a nuvem aparece, mas deixa ver os telhados
 export const CLOUD_FADE_FEATHER = 26; // Smooth transition distance in studs
 export const CLOUD_WRAP_MIN_X = -240;
 export const CLOUD_WRAP_MAX_X = 240;
@@ -85,14 +86,10 @@ export const CLOUD_CLUSTERS: CloudClusterDef[] = [
   { id: 'c7', x: 64, y: 47, z: 128, sx: 28, sz: 14, speed: 3.0 },
 ];
 
-/** Discos que formam uma nuvem redonda (o primeiro é a base, o segundo o topo). */
-export function cloudPuffs(c: CloudClusterDef): Array<{ dx: number; dy: number; d: number; h: number }> {
-  return [
-    { dx: 0, dy: 0, d: c.sz * 1.1, h: 3.2 },
-    { dx: -c.sx * 0.1, dy: 2.8, d: c.sz * 0.7, h: 2.4 },
-    { dx: -c.sx * 0.34, dy: -0.2, d: c.sz * 0.78, h: 2.6 },
-    { dx: c.sx * 0.32, dy: -0.1, d: c.sz * 0.86, h: 2.7 },
-  ];
+/** Folhas de uma nuvem da Base (a primeira é a barriga, no centro). */
+export function cloudPuffs(c: CloudClusterDef): CloudSprite[] {
+  const seed = Number(c.id.slice(1));
+  return cumulusSprites(seed, c.sx * 1.65, c.sz * 2);
 }
 
 function clamp01(v: number): number {

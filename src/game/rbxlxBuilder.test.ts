@@ -26,6 +26,7 @@ import {
   trainTroop,
   upgradePlot,
 } from './kingdomState';
+import { ROBLOX_CLOUD_TEXTURE } from './clouds';
 import { addSawmill, addSmelter, addWindmill } from './kingdomBuildingsSpec';
 import { asColumn, solidsOverlap, toSolid } from './overlap';
 import { PLOT_FOUNDATIONS, plotDoor } from './kingdomTerrainSpec';
@@ -195,7 +196,6 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
   // Zero legacy assets / forbidden instances
   for (const forbidden of [
     'rbxassetid://',
-    'class="Texture"',
     'class="Decal"',
     'class="PointLight"',
     'PortalDungeonSystem',
@@ -206,6 +206,12 @@ test('Kingshot starter & expanded .rbxlx support 25 levels, 5 visual tiers, Cast
   ]) {
     assert.ok(!starterXml.includes(forbidden), `Forbidden legacy token found: ${forbidden}`);
   }
+  // A única textura permitida é a das nuvens, que vem dentro do próprio Roblox
+  assert.equal(
+    (starterXml.match(/class="Texture"/g) ?? []).length,
+    starterXml.split(`<url>${ROBLOX_CLOUD_TEXTURE}</url>`).length - 1,
+    'Only the built-in cloud texture is allowed'
+  );
 
   // Balanced <Item> tags
   const opens = (starterXml.match(/<Item /g) ?? []).length;
@@ -754,7 +760,7 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
   assert.ok(!exportedXml.includes('<token name="Material">1280</token>'), 'Must not export textured Grass material (1280)');
   assert.ok(!exportedXml.includes('<token name="Material">1284</token>'), 'Must not export textured LeafyGrass material (1284)');
 
-  // 2. Clouds lowered to y=42..56 with zero internal clipping between base & top
+  // 2. Clouds lowered to y=42..56, each made of textured sheets at distinct heights
   const clouds = starter.parts.filter((p) => p.name.startsWith('SkyCloud'));
   assert.ok(clouds.length >= 12);
   for (const c of clouds) {
@@ -771,8 +777,9 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
     const id = idMatch[1];
     const top = clouds.find((p) => p.name.startsWith(`SkyCloudTop_${id}_`));
     assert.ok(top, `Missing top cap for ${base.name}`);
+    // Folhas deitadas em alturas diferentes, para uma não piscar sobre a outra (Z-fighting)
     const gap = top.position[1] - top.size[1] / 2 - (base.position[1] + base.size[1] / 2);
-    assert.ok(Math.abs(gap) < 0.02, `Cloud ${id} base/top overlap or gap: ${gap}`);
+    assert.ok(gap > 0.05, `Cloud ${id} base/top at the same height: ${gap}`);
   }
 
   // 3. No shrub overlaps starter torre4
@@ -826,8 +833,8 @@ test('terrain meadow slabs, lowered clouds, castle flag, and a tower-free Tier-5
   // 6. Exported Roblox XML has 1200s day/night cycle, cloud drift/fade, CastShadow=false, CanQuery=false
   const xml = buildKingshotRbxlx(createInitialKingdomState('starter'));
   assert.ok(xml.includes('DAY_NIGHT_CYCLE_SECONDS = 1200'));
-  assert.ok(xml.includes('CLOUD_OUTER_OPACITY = 0.52'));
-  assert.ok(xml.includes('CLOUD_REGION_OPACITY = 0.14'));
+  assert.ok(xml.includes('CLOUD_OUTER_OPACITY = 0.88'));
+  assert.ok(xml.includes('CLOUD_REGION_OPACITY = 0.34'));
   assert.ok(xml.includes('<bool name="CastShadow">false</bool>'));
   assert.ok(xml.includes('<bool name="CanQuery">false</bool>'));
 
