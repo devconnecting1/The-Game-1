@@ -449,8 +449,15 @@ local function ensureWorld()
 	local ground = Instance.new("Folder")
 	ground.Name = "Chao"
 	ground.Parent = worldFolder
+	-- A correção de cor do Roblox apaga o azul do gramado e o deixa mais claro que na web.
+	-- Só o chão verde é compensado aqui; os dados continuam com as mesmas cores da web.
 	for _, row in ipairs(DATA.ground) do
-		makePart(row, ground, ORIGIN).CastShadow = false
+		local part = makePart(row, ground, ORIGIN)
+		part.CastShadow = false
+		local c = part.Color
+		if c.G > c.R and c.G > c.B then
+			part.Color = Color3.new(c.R, c.G * 0.95, math.min(1, c.B + 0.11))
+		end
 	end
 	scenery = Instance.new("Model")
 	scenery.Name = "Cenario"
