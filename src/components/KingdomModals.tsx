@@ -1157,7 +1157,7 @@ export const PlotModal: React.FC<PlotModalProps> = ({
   const showEvolutionPair = !isUnbuilt && !isMax && nextTier > tier;
   const canBackToOverview =
     showOuterUpgradePlotId === def.id &&
-    (hasCutawayInterior(def.kind) || def.kind === 'keep') &&
+    hasCutawayInterior(def.kind) &&
     rt.level > 0;
 
   return (
