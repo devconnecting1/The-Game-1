@@ -2623,13 +2623,12 @@ do
 		player:WaitForChild("PlayerGui").ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 	end)
 
-	-- Celular e tablet: sem contorno no cenário, sem raios de sol, sem vegetação miúda
+	-- Celular e tablet: sem raios de sol, sem sombra no cenário e sem vegetação miúda.
+	-- O contorno de desenho fica em todos os aparelhos.
 	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 		local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
 		if rays then rays.Enabled = false end
 		local scenery = Workspace:FindFirstChild("CenarioDesenho")
-		local outline = scenery and scenery:FindFirstChild("ContornoDesenho")
-		if outline then outline:Destroy() end
 		for _, child in ipairs(Workspace:GetChildren()) do
 			local n = child.Name
 			if n:match("^GrassTuft") or n:match("^MeadowFern") or n:match("^CloverMat") then

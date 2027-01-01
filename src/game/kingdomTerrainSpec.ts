@@ -12,6 +12,7 @@ import {
   WEST_MTNS,
 } from './kingdomMountains';
 import { findClippingParts } from './overlap';
+import { addPine, PINE_SHAPES, PINE_TONES, type PineShape, type PineTone } from './pineTrees';
 import { addRoadSign, addVillageProps, FARM_FIELDS, villagePropFootprints } from './kingdomVillageProps';
 import { hash2, KPAL, PartBuilder, type RGB, type ScenePartSpec } from './sceneTypes';
 
@@ -311,103 +312,7 @@ function addRoadPolyline(
   }
 }
 
-type FoliageTier = [name: string, y: number, width: number, height: number, color: RGB];
-
-/** Árvore de desenho: peça redonda (tronco ou copa). */
-function addRound(
-  b: PartBuilder,
-  name: string,
-  x: number,
-  baseY: number,
-  z: number,
-  d: number,
-  h: number,
-  color: RGB,
-  shape: 'cylinder' | 'ball' = 'ball'
-): void {
-  b.boxOn(name, x, baseY, z, d, h, d, color, 'smoothPlastic', { shape });
-}
-
-/** Camada de pinheiro: duas cumeeiras cruzadas (4 rampas) fazem a ponta em estrela. */
-function addPineTier(b: PartBuilder, x: number, z: number, tier: FoliageTier, yaw: number): void {
-  const [name, y, width, height, color] = tier;
-  const depth = width * 0.34;
-  for (let i = 0; i < 4; i++) {
-    const a = yaw + (i * Math.PI) / 2;
-    b.boxOn(
-      name,
-      x - Math.sin(a) * (depth / 2),
-      y,
-      z - Math.cos(a) * (depth / 2),
-      width * 0.62,
-      height,
-      depth,
-      color,
-      'smoothPlastic',
-      { rotation: [0, a, 0], shape: 'wedge' }
-    );
-  }
-}
-
-/** Pinheiro cônico em três camadas. */
-export function addPineTree(
-  b: PartBuilder,
-  x: number,
-  z: number,
-  scale = 1,
-  baseY = 0,
-  yaw = 0
-): void {
-  b.group(() => {
-    const s = scale;
-    addRound(b, 'PineRoot', x, baseY, z, 1.9 * s, 0.7 * s, KPAL.trunkDark, 'cylinder');
-    addRound(b, 'PineTrunk', x, baseY + 0.4 * s, z, 1.2 * s, 3.6 * s, KPAL.trunkMid, 'cylinder');
-    addPineTier(b, x, z, ['PineT1', baseY + 2.8 * s, 7.4 * s, 4.6 * s, KPAL.pineDark], yaw);
-    addPineTier(b, x, z, ['PineT2', baseY + 5.4 * s, 5.8 * s, 4.2 * s, KPAL.pineMid], yaw + 0.78);
-    addPineTier(b, x, z, ['PineT3', baseY + 8.0 * s, 4.0 * s, 3.8 * s, KPAL.pineLight], yaw);
-  });
-}
-
-/** Carvalho de copa redonda. */
-function addOakTree(b: PartBuilder, x: number, z: number, scale = 1, baseY = 0, yaw = 0): void {
-  b.group(() => {
-    const s = scale;
-    const lx = (ox: number, oz: number) => x + ox * Math.cos(yaw) + oz * Math.sin(yaw);
-    const lz = (ox: number, oz: number) => z - ox * Math.sin(yaw) + oz * Math.cos(yaw);
-    addRound(b, 'OakRoot', x, baseY, z, 2.2 * s, 0.8 * s, KPAL.trunkDark, 'cylinder');
-    addRound(b, 'OakTrunk', x, baseY + 0.5 * s, z, 1.4 * s, 4.6 * s, KPAL.trunkMid, 'cylinder');
-    addRound(b, 'OakCanopyMain', x, baseY + 3.8 * s, z, 6.2 * s, 6.2 * s, KPAL.oakCanopyMid);
-    addRound(b, 'OakCanopyTop', lx(0.5 * s, -0.4 * s), baseY + 7.2 * s, lz(0.5 * s, -0.4 * s), 4.0 * s, 4.0 * s, KPAL.oakCanopyLight);
-    addRound(b, 'OakLobeA', lx(-2.1 * s, 1.1 * s), baseY + 3.6 * s, lz(-2.1 * s, 1.1 * s), 4.0 * s, 4.0 * s, KPAL.oakCanopyDark);
-    addRound(b, 'OakLobeB', lx(2.0 * s, 1.0 * s), baseY + 4.4 * s, lz(2.0 * s, 1.0 * s), 3.8 * s, 3.8 * s, KPAL.oakCanopyDark);
-  });
-}
-
-/** Bétula de outono: tronco claro e copa dourada. */
-function addBirchTree(b: PartBuilder, x: number, z: number, scale = 1, baseY = 0, yaw = 0): void {
-  b.group(() => {
-    const s = scale;
-    addRound(b, 'BirchTrunk', x, baseY, z, 1.45 * s, 5.4 * s, KPAL.birchBark, 'cylinder');
-    addRound(b, 'BirchBarkBand', x, baseY + 2.3 * s, z, 1.56 * s, 0.4 * s, KPAL.rockDark, 'cylinder');
-    addRound(b, 'BirchCrownLow', x, baseY + 4.0 * s, z, 4.6 * s, 4.6 * s, KPAL.birchGoldDark);
-    addRound(b, 'BirchCrownMid', x + 0.4 * Math.cos(yaw) * s, baseY + 6.7 * s, z - 0.3 * s, 3.4 * s, 3.4 * s, KPAL.birchGoldLight);
-    addRound(b, 'BirchCrownTip', x, baseY + 8.9 * s, z, 2.0 * s, 2.0 * s, KPAL.wheatLight);
-  });
-}
-
-/** Cipreste esguio: três copas empilhadas. */
-function addCypressTree(b: PartBuilder, x: number, z: number, scale = 1, baseY = 0): void {
-  b.group(() => {
-    const s = scale;
-    addRound(b, 'CypressTrunk', x, baseY, z, 0.9 * s, 2.2 * s, KPAL.trunkDark, 'cylinder');
-    addRound(b, 'CypressLow', x, baseY + 1.6 * s, z, 3.0 * s, 3.0 * s, KPAL.cypressDark);
-    addRound(b, 'CypressMid', x, baseY + 3.9 * s, z, 2.6 * s, 2.6 * s, KPAL.cypressMid);
-    addRound(b, 'CypressTall', x, baseY + 5.9 * s, z, 2.1 * s, 2.1 * s, KPAL.cypressMid);
-    addRound(b, 'CypressTip', x, baseY + 7.5 * s, z, 1.5 * s, 1.5 * s, KPAL.pineMid);
-  });
-}
-
-/** Multi-bump garden shrub / wild hedge with optional subtle blossoms. */
+/** Arbusto em blocos, com flores pequenas opcionais. */
 function addShrub(
   b: PartBuilder,
   x: number,
@@ -418,35 +323,36 @@ function addShrub(
 ): void {
   b.group(() => {
     const s = scale;
-    addRound(b, 'ShrubBase', x, baseY - 0.7 * s, z, 2.8 * s, 2.8 * s, KPAL.shrubDark);
-    addRound(b, 'ShrubTop', x + 1.1 * s, baseY - 0.3 * s, z - 0.4 * s, 2.0 * s, 2.0 * s, KPAL.shrubMid);
+    const block = (name: string, ox: number, y: number, oz: number, w: number, h: number, color: RGB, yaw: number) =>
+      b.boxOn(name, x + ox * s, baseY + y * s, z + oz * s, w * s, h * s, w * s, color, 'smoothPlastic', {
+        rotation: [0, yaw, 0],
+      });
+    block('ShrubBase', 0, 0, 0, 2.3, 1.4, KPAL.shrubDark, 0.4);
+    block('ShrubTop', 1.2, 0, -0.5, 1.5, 1.1, KPAL.shrubMid, -0.3);
+    block('ShrubCrown', -0.2, 1.4, 0.1, 1.3, 0.7, KPAL.shrubMid, 0.9);
     if (flowerColor) {
-      b.boxOn(
-        'ShrubBloomA',
-        x - 0.6 * s,
-        baseY + 1.35 * s,
-        z + 0.4 * s,
-        0.55 * s,
-        0.45 * s,
-        0.55 * s,
-        flowerColor,
-        'smoothPlastic',
-        { canCollide: false }
-      );
-      b.boxOn(
-        'ShrubBloomB',
-        x + 0.8 * s,
-        baseY + 1.65 * s,
-        z - 0.35 * s,
-        0.5 * s,
-        0.4 * s,
-        0.5 * s,
-        flowerColor,
-        'smoothPlastic',
-        { canCollide: false }
-      );
+      b.boxOn('ShrubBloomA', x - 0.5 * s, baseY + 2.1 * s, z + 0.3 * s, 0.55 * s, 0.45 * s, 0.55 * s, flowerColor, 'smoothPlastic', {
+        canCollide: false,
+      });
+      b.boxOn('ShrubBloomB', x + 1.4 * s, baseY + 1.1 * s, z - 0.6 * s, 0.5 * s, 0.4 * s, 0.5 * s, flowerColor, 'smoothPlastic', {
+        canCollide: false,
+      });
     }
   });
+}
+
+/** Pinheiro (formato e tom escolhem a variação). */
+export function addPineTree(
+  b: PartBuilder,
+  x: number,
+  z: number,
+  scale = 1,
+  baseY = 0,
+  yaw = 0,
+  shape: PineShape = 'classico',
+  tone: PineTone = 0
+): void {
+  addPine(b, x, z, scale, baseY, yaw, shape, tone);
 }
 
 /** Lightweight multi-blade low-poly grass tuft (uncollidable, unshadowed, varied heights & greens). */
@@ -966,20 +872,20 @@ function addFallenLog(b: PartBuilder, x: number, z: number, yaw = 0, baseY = 0):
 }
 
 /**
- * Mancha de chão: um disco no meio e quatro menores em volta, todos na mesma
- * altura e na mesma cor, para o contorno ficar irregular sem piscar.
+ * Mancha de chão em blocos: um quadrado no meio e quatro menores em volta, girados, todos na
+ * mesma altura e na mesma cor, para o contorno ficar irregular sem piscar e sem círculos.
  */
 function addGroundPatch(b: PartBuilder, x: number, z: number, r: number, top: number, color: RGB, seed: number): void {
-  const disc = (cx: number, cz: number, d: number) =>
-    b.box('ValleyFloorMancha', cx, top - 0.03, cz, d, 0.06, d, color, 'smoothPlastic', {
-      shape: 'cylinder',
+  const block = (cx: number, cz: number, d: number, yaw: number) =>
+    b.box('ValleyFloorMancha', cx, top - 0.03, cz, d * 0.86, 0.06, d * 0.86, color, 'smoothPlastic', {
+      rotation: [0, yaw, 0],
       canCollide: false,
     });
-  disc(x, z, r * 1.7);
+  block(x, z, r * 1.7, (hash2(seed, 9, 143) - 0.5) * 0.5);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4 + hash2(seed, i, 141) * 0.2) * Math.PI * 2;
     const d = r * (0.8 + hash2(seed, i, 142) * 0.5);
-    disc(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7, d);
+    block(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7, d, (hash2(seed, i, 144) - 0.5) * 1.2);
   }
 }
 
@@ -994,7 +900,7 @@ function addGroundTones(b: PartBuilder): void {
   // Escuro: debaixo das matas, uma mancha por grupo de árvores
   const cells = new Map<string, { x: number; z: number; n: number }>();
   for (const p of b.parts) {
-    if (!/^(PineT1|OakCanopyMain|BirchCrownLow|CypressLow)/.test(p.name)) continue;
+    if (!/^PineT1/.test(p.name)) continue;
     const [x, , z] = p.position;
     if (Math.hypot(x, z) < 66) continue;
     const key = `${Math.round(x / 22)},${Math.round(z / 22)}`;
@@ -1006,8 +912,8 @@ function addGroundTones(b: PartBuilder): void {
   }
   let seed = 300;
   for (const c of cells.values()) {
-    if (c.n < 2) continue;
-    addGroundPatch(b, c.x / c.n, c.z / c.n, 9 + Math.min(c.n, 6), 0.026, KPAL.grassForest, seed++);
+    if (c.n < 8) continue;
+    addGroundPatch(b, c.x / c.n, c.z / c.n, 9 + Math.min(c.n / 4, 6), 0.026, KPAL.grassForest, seed++);
   }
 
   // Escuro: ao pé das montanhas, ao longo da borda do vale
@@ -1268,166 +1174,164 @@ export function buildKingdomTerrain(b: PartBuilder): void {
 
   addVillageProps(b);
 
-  // === DIVERSE MIXED WOODLAND FOREST (Pine, Oak, Golden Birch, Cypress) ===
-  type TreeKind = 'pine' | 'oak' | 'birch' | 'cypress';
-  const forestTrees: Array<[TreeKind, number, number, number, number, number?]> = [
+  // === MATA DE PINHEIROS (quatro formatos, três tons) ===
+  const forestTrees: Array<[PineShape, number, number, number, number, number?]> = [
     // Northern highland forest behind Salão Real, Moinho & Serraria
-    ['pine', -98, -74, 1.25, 0.2],
-    ['oak', -84, -80, 1.18, 0.6],
-    ['birch', -72, -74, 1.05, 1.1],
-    ['pine', -60, -82, 1.32, 0.4],
-    ['cypress', -48, -72, 1.1, 0],
-    ['oak', -34, -76, 1.15, 1.3],
-    ['birch', -22, -71, 1.0, 0.3],
-    ['pine', -10, -78, 1.28, 0.8],
-    ['oak', 6, -80, 1.22, -0.4],
-    ['cypress', 18, -74, 1.12, 0],
-    ['birch', 30, -79, 1.08, 0.9],
-    ['pine', 46, -78, 1.35, 0.2],
-    ['oak', 62, -74, 1.16, -0.7],
-    ['birch', 76, -80, 1.1, 0.5],
-    ['pine', 92, -74, 1.28, -0.2],
-    ['cypress', 106, -68, 1.15, 0],
+    ['classico', -98, -74, 1.25, 0.2],
+    ['cheio', -84, -80, 1.18, 0.6],
+    ['alto', -72, -74, 1.05, 1.1],
+    ['classico', -60, -82, 1.32, 0.4],
+    ['jovem', -48, -72, 1.1, 0],
+    ['cheio', -34, -76, 1.15, 1.3],
+    ['alto', -22, -71, 1.0, 0.3],
+    ['classico', -10, -78, 1.28, 0.8],
+    ['cheio', 6, -80, 1.22, -0.4],
+    ['jovem', 18, -74, 1.12, 0],
+    ['alto', 30, -79, 1.08, 0.9],
+    ['classico', 46, -78, 1.35, 0.2],
+    ['cheio', 62, -74, 1.16, -0.7],
+    ['alto', 76, -80, 1.1, 0.5],
+    ['classico', 92, -74, 1.28, -0.2],
+    ['jovem', 106, -68, 1.15, 0],
 
     // Dense upper northern woodland shelf (z ~ -96..-122)
-    ['pine', -108, -98, 1.4, 0.3],
-    ['oak', -92, -106, 1.35, -0.5],
-    ['pine', -76, -102, 1.45, 0.7],
-    ['birch', -60, -108, 1.2, 0.2],
-    ['cypress', -44, -98, 1.3, 0],
-    ['oak', -28, -106, 1.35, 1.0],
-    ['pine', -12, -100, 1.5, -0.3],
-    ['birch', 4, -108, 1.25, 0.6],
-    ['pine', 22, -102, 1.42, 0.4],
-    ['oak', 38, -110, 1.3, -0.6],
-    ['cypress', 54, -98, 1.28, 0],
-    ['pine', 68, -106, 1.46, 0.9],
-    ['birch', 84, -102, 1.22, -0.4],
-    ['oak', 98, -108, 1.32, 0.3],
-    ['pine', 112, -96, 1.38, 0.5],
+    ['classico', -108, -98, 1.4, 0.3],
+    ['cheio', -92, -106, 1.35, -0.5],
+    ['classico', -76, -102, 1.45, 0.7],
+    ['alto', -60, -108, 1.2, 0.2],
+    ['jovem', -44, -98, 1.3, 0],
+    ['cheio', -28, -106, 1.35, 1.0],
+    ['classico', -12, -100, 1.5, -0.3],
+    ['alto', 4, -108, 1.25, 0.6],
+    ['classico', 22, -102, 1.42, 0.4],
+    ['cheio', 38, -110, 1.3, -0.6],
+    ['jovem', 54, -98, 1.28, 0],
+    ['classico', 68, -106, 1.46, 0.9],
+    ['alto', 84, -102, 1.22, -0.4],
+    ['cheio', 98, -108, 1.32, 0.3],
+    ['classico', 112, -96, 1.38, 0.5],
 
     // West woodland flank (strictly clear of the West Curtain Wall & NW anchor bastion!)
-    ['pine', -84, -56, 1.22, 0.4],
-    ['birch', -76, -42, 1.05, -0.3],
-    ['oak', -82, -26, 1.18, 0.8],
-    ['cypress', -74, -12, 1.05, 0],
-    ['pine', -88, -38, 1.32, -0.5],
-    ['oak', -116, 24, 1.22, 0.3],
-    ['pine', -108, 42, 1.24, 0.9],
-    ['birch', -84, 62, 1.08, -0.4],
-    ['pine', -72, 82, 1.26, 0.2],
-    ['oak', -94, 74, 1.2, 0.6],
-    ['cypress', -64, 96, 1.05, 0],
-    ['pine', -48, 102, 1.2, -0.3],
+    ['classico', -84, -56, 1.22, 0.4],
+    ['alto', -76, -42, 1.05, -0.3],
+    ['cheio', -82, -26, 1.18, 0.8],
+    ['jovem', -74, -12, 1.05, 0],
+    ['classico', -88, -38, 1.32, -0.5],
+    ['cheio', -116, 24, 1.22, 0.3],
+    ['classico', -108, 42, 1.24, 0.9],
+    ['alto', -84, 62, 1.08, -0.4],
+    ['classico', -72, 82, 1.26, 0.2],
+    ['cheio', -94, 74, 1.2, 0.6],
+    ['jovem', -64, 96, 1.05, 0],
+    ['classico', -48, 102, 1.2, -0.3],
 
     // East woodland flank (strictly clear of East Wall & East anchor bastion!)
-    ['pine', 78, -56, 1.28, -0.4],
-    ['birch', 84, -40, 1.12, 0.7],
-    ['oak', 102, -26, 1.22, -0.6],
-    ['pine', 98, -42, 1.34, 0.3],
-    ['cypress', 84, -14, 1.08, 0],
-    ['oak', 112, 32, 1.18, 0.5],
-    ['pine', 102, 46, 1.26, -0.2],
-    ['birch', 92, 56, 1.08, 0.9],
-    ['pine', 82, 64, 1.22, 0.4],
-    ['oak', 66, 70, 1.16, -0.5],
-    ['cypress', 98, 66, 1.18, 0],
-    ['pine', 110, 58, 1.3, 0.2],
+    ['classico', 78, -56, 1.28, -0.4],
+    ['alto', 84, -40, 1.12, 0.7],
+    ['cheio', 102, -26, 1.22, -0.6],
+    ['classico', 98, -42, 1.34, 0.3],
+    ['jovem', 84, -14, 1.08, 0],
+    ['cheio', 112, 32, 1.18, 0.5],
+    ['classico', 102, 46, 1.26, -0.2],
+    ['alto', 92, 56, 1.08, 0.9],
+    ['classico', 82, 64, 1.22, 0.4],
+    ['cheio', 66, 70, 1.16, -0.5],
+    ['jovem', 98, 66, 1.18, 0],
+    ['classico', 110, 58, 1.3, 0.2],
 
     // Outer "Terreno" district framing woodlands (West, East & South perimeter)
-    ['pine', -22, 118, 1.24, 0.3],
-    ['oak', -24, 138, 1.2, -0.4],
-    ['birch', -14, 158, 1.1, 0.6],
-    ['pine', -32, 154, 1.32, 0.1],
-    ['cypress', -18, 106, 1.05, 0],
-    ['pine', -28, 174, 1.28, -0.3],
-    ['oak', -4, 176, 1.2, 0.4],
-    ['birch', 16, 174, 1.08, -0.5],
-    ['cypress', 34, 176, 1.12, 0],
-    ['oak', 74, 174, 1.2, 0.2],
-    ['birch', 92, 176, 1.12, -0.4],
-    ['pine', 114, 172, 1.3, 0.5],
-    ['pine', 128, 114, 1.26, -0.2],
-    ['oak', 132, 134, 1.24, 0.7],
-    ['birch', 126, 154, 1.1, -0.6],
-    ['cypress', 122, 102, 1.12, 0],
-    ['pine', 138, 156, 1.34, 0.3],
-    ['pine', 134, 174, 1.28, -0.4],
-    ['birch', 38, 106, 1.0, 0.4],
-    ['oak', 64, 96, 1.12, -0.3],
-    ['pine', 12, 98, 1.12, 0.2],
+    ['classico', -22, 118, 1.24, 0.3],
+    ['cheio', -24, 138, 1.2, -0.4],
+    ['alto', -14, 158, 1.1, 0.6],
+    ['classico', -32, 154, 1.32, 0.1],
+    ['jovem', -18, 106, 1.05, 0],
+    ['classico', -28, 174, 1.28, -0.3],
+    ['cheio', -4, 176, 1.2, 0.4],
+    ['alto', 16, 174, 1.08, -0.5],
+    ['jovem', 34, 176, 1.12, 0],
+    ['cheio', 74, 174, 1.2, 0.2],
+    ['alto', 92, 176, 1.12, -0.4],
+    ['classico', 114, 172, 1.3, 0.5],
+    ['classico', 128, 114, 1.26, -0.2],
+    ['cheio', 132, 134, 1.24, 0.7],
+    ['alto', 126, 154, 1.1, -0.6],
+    ['jovem', 122, 102, 1.12, 0],
+    ['classico', 138, 156, 1.34, 0.3],
+    ['classico', 134, 174, 1.28, -0.4],
+    ['alto', 38, 106, 1.0, 0.4],
+    ['cheio', 64, 96, 1.12, -0.3],
+    ['classico', 12, 98, 1.12, 0.2],
 
     // === DEEP SURROUNDING WEST FOREST & FOOTHILLS (fills left side beside Base & Terreno) ===
-    ['pine', -132, 58, 1.35, 0.2],
-    ['oak', -116, 72, 1.28, -0.4],
-    ['birch', -138, 86, 1.18, 0.5],
-    ['pine', -102, 98, 1.38, -0.2],
-    ['cypress', -84, 118, 1.24, 0],
-    ['pine', -58, 118, 1.34, 0.4],
-    ['oak', -46, 136, 1.32, -0.3],
-    ['birch', -66, 138, 1.2, 0.6],
-    ['pine', -88, 146, 1.44, 0.1],
-    ['oak', -114, 128, 1.36, -0.5],
-    ['pine', -126, 158, 1.46, 0.3],
-    ['birch', -144, 132, 1.24, -0.4],
-    ['cypress', -108, 172, 1.28, 0],
-    ['pine', -76, 176, 1.38, 0.2],
-    ['oak', -50, 168, 1.3, -0.6],
-    ['birch', -36, 196, 1.18, 0.4],
-    ['pine', -62, 202, 1.42, -0.3],
-    ['oak', -94, 198, 1.34, 0.5],
-    ['pine', -164, 96, 1.48, 0.2],
-    ['oak', -172, 46, 1.42, -0.4],
-    ['birch', -154, 18, 1.26, 0.3],
-    ['pine', -182, -24, 1.5, -0.2],
-    ['pine', -176, -86, 1.48, 0.5],
-    ['oak', -156, 184, 1.4, -0.3],
+    ['classico', -132, 58, 1.35, 0.2],
+    ['cheio', -116, 72, 1.28, -0.4],
+    ['alto', -138, 86, 1.18, 0.5],
+    ['classico', -102, 98, 1.38, -0.2],
+    ['jovem', -84, 118, 1.24, 0],
+    ['classico', -58, 118, 1.34, 0.4],
+    ['cheio', -46, 136, 1.32, -0.3],
+    ['alto', -66, 138, 1.2, 0.6],
+    ['classico', -88, 146, 1.44, 0.1],
+    ['cheio', -114, 128, 1.36, -0.5],
+    ['classico', -126, 158, 1.46, 0.3],
+    ['alto', -144, 132, 1.24, -0.4],
+    ['jovem', -108, 172, 1.28, 0],
+    ['classico', -76, 176, 1.38, 0.2],
+    ['cheio', -50, 168, 1.3, -0.6],
+    ['alto', -36, 196, 1.18, 0.4],
+    ['classico', -62, 202, 1.42, -0.3],
+    ['cheio', -94, 198, 1.34, 0.5],
+    ['classico', -164, 96, 1.48, 0.2],
+    ['cheio', -172, 46, 1.42, -0.4],
+    ['alto', -154, 18, 1.26, 0.3],
+    ['classico', -182, -24, 1.5, -0.2],
+    ['classico', -176, -86, 1.48, 0.5],
+    ['cheio', -156, 184, 1.4, -0.3],
 
     // === DEEP SURROUNDING EAST FOREST & FOOTHILLS (fills right side beside Base & Terreno) ===
-    ['pine', 142, 72, 1.34, -0.2],
-    ['oak', 132, 88, 1.26, 0.4],
-    ['birch', 154, 96, 1.18, -0.5],
-    ['cypress', 178, 76, 1.28, 0],
-    ['pine', 188, 108, 1.46, 0.3],
-    ['oak', 162, 126, 1.34, -0.4],
-    ['birch', 152, 146, 1.22, 0.6],
-    ['pine', 178, 146, 1.44, -0.2],
-    ['oak', 202, 134, 1.38, 0.5],
-    ['pine', 214, 162, 1.5, -0.3],
-    ['birch', 228, 124, 1.28, 0.4],
-    ['cypress', 194, 174, 1.3, 0],
-    ['pine', 168, 182, 1.4, -0.4],
-    ['oak', 154, 200, 1.32, 0.3],
-    ['birch', 184, 206, 1.22, -0.5],
-    ['pine', 202, 198, 1.46, 0.2],
-    ['pine', 168, 48, 1.38, -0.3],
-    ['oak', 184, 12, 1.4, 0.4],
-    ['birch', 164, -18, 1.26, -0.2],
-    ['pine', 196, -54, 1.52, 0.5],
-    ['pine', 186, -108, 1.46, -0.4],
-    ['oak', 224, 62, 1.44, 0.2],
-    ['pine', 236, 12, 1.5, -0.3],
+    ['classico', 142, 72, 1.34, -0.2],
+    ['cheio', 132, 88, 1.26, 0.4],
+    ['alto', 154, 96, 1.18, -0.5],
+    ['jovem', 178, 76, 1.28, 0],
+    ['classico', 188, 108, 1.46, 0.3],
+    ['cheio', 162, 126, 1.34, -0.4],
+    ['alto', 152, 146, 1.22, 0.6],
+    ['classico', 178, 146, 1.44, -0.2],
+    ['cheio', 202, 134, 1.38, 0.5],
+    ['classico', 214, 162, 1.5, -0.3],
+    ['alto', 228, 124, 1.28, 0.4],
+    ['jovem', 194, 174, 1.3, 0],
+    ['classico', 168, 182, 1.4, -0.4],
+    ['cheio', 154, 200, 1.32, 0.3],
+    ['alto', 184, 206, 1.22, -0.5],
+    ['classico', 202, 198, 1.46, 0.2],
+    ['classico', 168, 48, 1.38, -0.3],
+    ['cheio', 184, 12, 1.4, 0.4],
+    ['alto', 164, -18, 1.26, -0.2],
+    ['classico', 196, -54, 1.52, 0.5],
+    ['classico', 186, -108, 1.46, -0.4],
+    ['cheio', 224, 62, 1.44, 0.2],
+    ['classico', 236, 12, 1.5, -0.3],
 
     // Gentle low edge grove framing the far south-west & south-east corners (leaves camera center wide open!)
-    ['pine', -18, 204, 1.28, 0.3],
-    ['oak', -6, 218, 1.2, -0.4],
-    ['birch', 120, 204, 1.18, 0.4],
-    ['pine', 132, 218, 1.26, -0.2],
+    ['classico', -18, 204, 1.28, 0.3],
+    ['cheio', -6, 218, 1.2, -0.4],
+    ['alto', 120, 204, 1.18, 0.4],
+    ['classico', 132, 218, 1.26, -0.2],
 
     // Foreground corner accents (far from camera center sightline & Royal Road!)
-    ['pine', -92, 92, 1.25, 0.4],
-    ['oak', -78, 108, 1.15, -0.6],
-    ['pine', 102, 86, 1.28, -0.3],
+    ['classico', -92, 92, 1.25, 0.4],
+    ['cheio', -78, 108, 1.15, -0.6],
+    ['classico', 102, 86, 1.28, -0.3],
   ];
 
-  const treeClearPad = (kind: TreeKind, ts: number): number => {
-    if (kind === 'pine') return 6.4 * ts;
-    if (kind === 'oak') return 6.2 * ts;
-    if (kind === 'birch') return 4.6 * ts;
-    return 3.8 * ts;
+  const treeClearPad = (shape: PineShape, ts: number): number => {
+    if (shape === 'alto') return 4.6 * ts;
+    if (shape === 'jovem') return 3.8 * ts;
+    return 6.4 * ts;
   };
 
-  // Bosques fechados nas bordas (como nas referências): [x, z, quantidade]
+// Bosques fechados nas bordas (como nas referências): [x, z, quantidade]
   const groves: Array<[number, number, number]> = [
     [-96, 48, 5], [-82, 72, 6], [-100, 88, 5], [-62, 90, 4], [102, 66, 6], [118, 96, 5],
     [82, 84, 3], [98, 44, 4], [-6, 192, 5], [34, 200, 4], [112, 192, 5], [-132, 96, 6],
@@ -1440,7 +1344,8 @@ export function buildKingdomTerrain(b: PartBuilder): void {
       const a = hash2(g, i, 211) * Math.PI * 2;
       const r = i === 0 ? 0 : 5 + hash2(g, i, 223) * 7;
       forestTrees.push([
-        i % 5 === 4 ? 'oak' : 'pine',
+        // Um formato domina cada bosque, com o largo no meio e outros misturados
+        i === 0 ? 'cheio' : PINE_SHAPES[(g + (i % 3 === 0 ? i : 0)) % PINE_SHAPES.length],
         gx + Math.cos(a) * r,
         gz + Math.sin(a) * r,
         0.9 + hash2(g, i, 227) * 0.45,
@@ -1449,42 +1354,38 @@ export function buildKingdomTerrain(b: PartBuilder): void {
     }
   });
 
-  for (const [kind, tx, treeZ, ts, yaw, explicitBaseY] of forestTrees) {
+  forestTrees.forEach(([shape, tx, treeZ, ts, yaw, explicitBaseY], i) => {
     // A vila cresceu para o norte: a mata de trás recua na mesma medida
     const tz = treeZ <= -68 && treeZ > -90 ? treeZ - 14 : treeZ;
-    const pad = treeClearPad(kind, ts);
-    if (!isClearOfTown(tx, tz, pad * 0.55)) continue;
-    if (!isClearOfMountains(tx, tz, pad) || !isClearOfGlobaisCorridor(tx, tz, pad * 0.72)) continue;
+    const pad = treeClearPad(shape, ts);
+    if (!isClearOfTown(tx, tz, pad * 0.55)) return;
+    if (!isClearOfMountains(tx, tz, pad) || !isClearOfGlobaisCorridor(tx, tz, pad * 0.72)) return;
     const baseY = explicitBaseY !== undefined ? explicitBaseY : groundTopAt(tx, tz, 0.2);
-    if (kind === 'pine') addPineTree(b, tx, tz, ts, baseY, yaw);
-    else if (kind === 'oak') addOakTree(b, tx, tz, ts, baseY, yaw);
-    else if (kind === 'birch') addBirchTree(b, tx, tz, ts, baseY, yaw);
-    else addCypressTree(b, tx, tz, ts, baseY);
-  }
+    const tone = PINE_TONES[Math.floor(hash2(i, 3, 239) * PINE_TONES.length)];
+    addPineTree(b, tx, tz, ts, baseY, yaw, shape, tone);
+  });
 
   // Árvores pequenas e arbustos nos gramados entre as construções da Base,
   // sempre fora dos caminhos, dos terrenos e dos postes
-  const villageGreens: Array<[number, number, 'oak' | 'birch' | 'cypress' | 'shrub']> = [
-    [-28, -35, 'oak'], [-42, -36, 'cypress'], [-12, -41, 'shrub'], [-16, -33, 'birch'],
-    [27, -40, 'oak'], [44, -41, 'cypress'], [20, -33, 'shrub'], [33, -34, 'birch'],
-    [-43, 4, 'birch'], [-44, 18, 'oak'], [-40, 30, 'shrub'], [-22, 30, 'oak'],
-    [-8, 30, 'cypress'], [-18, 24, 'shrub'], [12, 29, 'birch'], [24, 33, 'shrub'],
-    [27, 12, 'oak'], [45, 11, 'birch'], [48, -2, 'shrub'], [42, 18, 'cypress'],
-    [-61, 4, 'cypress'], [48, 31, 'oak'], [-28, -14, 'shrub'], [30, -14, 'shrub'],
-    [-20, 14, 'birch'], [20, 14, 'cypress'], [-30, 2, 'shrub'], [30, 3, 'oak'],
-    [-44, -12, 'birch'], [46, -14, 'oak'], [-24, -44, 'cypress'], [40, 34, 'birch'],
-    [-36, 33, 'cypress'], [-46, 28, 'birch'], [24, -44, 'birch'], [50, 24, 'shrub'],
+  const villageGreens: Array<[number, number, PineShape | 'shrub']> = [
+    [-28, -35, 'classico'], [-42, -36, 'jovem'], [-12, -41, 'shrub'], [-16, -33, 'alto'],
+    [27, -40, 'classico'], [44, -41, 'jovem'], [20, -33, 'shrub'], [33, -34, 'alto'],
+    [-43, 4, 'alto'], [-44, 18, 'classico'], [-40, 30, 'shrub'], [-22, 30, 'classico'],
+    [-8, 30, 'jovem'], [-18, 24, 'shrub'], [12, 29, 'alto'], [24, 33, 'shrub'],
+    [27, 12, 'classico'], [45, 11, 'alto'], [48, -2, 'shrub'], [42, 18, 'jovem'],
+    [-61, 4, 'jovem'], [48, 31, 'classico'], [-28, -14, 'shrub'], [30, -14, 'shrub'],
+    [-20, 14, 'alto'], [20, 14, 'jovem'], [-30, 2, 'shrub'], [30, 3, 'classico'],
+    [-44, -12, 'alto'], [46, -14, 'classico'], [-24, -44, 'jovem'], [40, 34, 'alto'],
+    [-36, 33, 'jovem'], [-46, 28, 'alto'], [24, -44, 'alto'], [50, 24, 'shrub'],
   ];
   villageGreens.forEach(([gx, gz, kind], i) => {
     const s = 0.62 + hash2(i, 1, 601) * 0.14;
-    const radius = kind === 'oak' ? 4.2 * s : kind === 'birch' ? 3.2 * s : 2.4;
+    const radius = kind === 'classico' ? 4.2 * s : kind === 'alto' ? 3.2 * s : 2.4;
     if (!isClearOfTown(gx, gz, radius)) return;
     if (REGION_STREET_LAMPS.some((l) => Math.hypot(l.x - gx, l.z - gz) < radius + 1.5)) return;
     const yaw = hash2(i, 2, 601) * 3;
-    if (kind === 'oak') addOakTree(b, gx, gz, s, 0, yaw);
-    else if (kind === 'birch') addBirchTree(b, gx, gz, s, 0, yaw);
-    else if (kind === 'cypress') addCypressTree(b, gx, gz, s);
-    else addShrub(b, gx, gz, 0.9, 0, i % 2 ? KPAL.flowerWhite : KPAL.flowerGold);
+    if (kind === 'shrub') addShrub(b, gx, gz, 0.9, 0, i % 2 ? KPAL.flowerWhite : KPAL.flowerGold);
+    else addPineTree(b, gx, gz, s, 0, yaw, kind, PINE_TONES[i % PINE_TONES.length]);
   });
 
   // Natural shrubs / flowering bushes framing roads, corners & forest edges

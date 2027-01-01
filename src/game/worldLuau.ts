@@ -18,6 +18,7 @@ import {
   WORLD_HALF,
   WORLD_MIST_FULL,
   WORLD_MIST_START,
+  WORLD_MIUDEZAS,
   WORLD_PREFABS,
   WORLD_TILE,
   type PrefabKey,
@@ -51,6 +52,37 @@ function lua(text: string): string {
   return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
+/** Onde cada modelo repetido fica, por bloco (à parte: o Source de um script tem limite de tamanho). */
+export function buildWorldSceneryLuau(): string {
+  const map = getWorldMap();
+  const prefabKeys = Object.keys(WORLD_PREFABS) as PrefabKey[];
+  // Sequência plana por bloco: índice do modelo, x, z, giro, escala
+  const chunks = new Map<string, string[]>();
+  const push = (p: PropInstance) => {
+    const key = chunkKey(p.x, p.z);
+    let list = chunks.get(key);
+    if (!list) {
+      list = [];
+      chunks.set(key, list);
+    }
+    list.push(
+      `${prefabKeys.indexOf(p.prefab) + 1},${num(p.x, 1)},${num(p.z, 1)},${num(p.yaw, 2)},${num(p.scale, 2)}`
+    );
+  };
+  map.landmarks.forEach(push);
+  map.props.forEach(push);
+  const rows = [...chunks.entries()]
+    .map(([key, list]) => `\t[${lua(key)}] = {${list.join(',')}},`)
+    .join('\n');
+  return `-- Cenário do Mapa do Mundo (gerado a partir de worldMapSpec.ts)
+return {
+${rows}
+}
+`;
+}
+
+const chunkKey = (x: number, z: number) => `${Math.floor(x / WORLD_CHUNK)}_${Math.floor(z / WORLD_CHUNK)}`;
+
 export function buildWorldDataLuau(): string {
   const map = getWorldMap();
   const palette: string[] = [];
@@ -81,24 +113,6 @@ export function buildWorldDataLuau(): string {
     .map((key) => `\t\t${key} = {${WORLD_PREFABS[key].map(row).join(',')}},`)
     .join('\n');
 
-  // Modelos repetidos por bloco: sequência plana de índice, x, z, giro, escala
-  const chunks = new Map<string, string[]>();
-  const chunkKey = (x: number, z: number) =>
-    `${Math.floor(x / WORLD_CHUNK)}_${Math.floor(z / WORLD_CHUNK)}`;
-  const push = (p: PropInstance) => {
-    const key = chunkKey(p.x, p.z);
-    let list = chunks.get(key);
-    if (!list) {
-      list = [];
-      chunks.set(key, list);
-    }
-    list.push(
-      `${prefabKeys.indexOf(p.prefab) + 1},${num(p.x, 1)},${num(p.z, 1)},${num(p.yaw, 2)},${num(p.scale, 2)}`
-    );
-  };
-  map.landmarks.forEach(push);
-  map.props.forEach(push);
-
   const places = map.places.map((p) => {
     const info = PLACE_INFO[p.kind];
     const model = p.kind === 'bot' ? `model=${lua(`bot${cityTier(p.level)}`)},` : '';
@@ -106,9 +120,6 @@ export function buildWorldDataLuau(): string {
   });
 
   const ground = map.ground.map((p) => `\t\t${row(p)},`).join('\n');
-  const chunkRows = [...chunks.entries()]
-    .map(([key, list]) => `\t\t[${lua(key)}] = {${list.join(',')}},`)
-    .join('\n');
 
   return `-- Mapa do Mundo (gerado a partir de worldMapSpec.ts)
 return {
@@ -150,9 +161,8 @@ ${prefabs}
 	ground = {
 ${ground}
 	},
-	chunks = {
-${chunkRows}
-	},
+	-- Modelos do chão miúdo: sem contorno e sem sombra
+	miudezas = {${WORLD_MIUDEZAS.map((key) => `${key}=true`).join(',')}},
 	places = {
 ${places.join('\n')}
 	},
@@ -236,6 +246,7 @@ local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local DATA = require(ReplicatedStorage:WaitForChild("KingshotMundoDados"))
+DATA.chunks = require(ReplicatedStorage:WaitForChild("KingshotMundoCenario"))
 local remotes = ReplicatedStorage:WaitForChild("KingshotRemotes")
 local syncState = remotes:WaitForChild("SyncState")
 local requestSync = remotes:WaitForChild("RequestSync")
@@ -344,7 +355,7 @@ end
 
 -- ---------------------------------------------------------------- Mundo
 
-local worldFolder, scenery, placeRoot
+local worldFolder, scenery, placeRoot, details
 local mistParts = {}
 local placesByChunk = {}
 for index, place in ipairs(DATA.places) do
@@ -445,6 +456,9 @@ local function ensureWorld()
 	scenery.Name = "Cenario"
 	scenery.Parent = worldFolder
 	makeOutline(scenery)
+	details = Instance.new("Folder")
+	details.Name = "Detalhes"
+	details.Parent = worldFolder
 	placeRoot = Instance.new("Model")
 	placeRoot.Name = "Lugares"
 	placeRoot.Parent = worldFolder
@@ -553,10 +567,18 @@ local function loadChunk(key)
 	props.Name = key
 	local places = Instance.new("Model")
 	places.Name = key
+	local small = Instance.new("Folder")
+	small.Name = key
 	local flat = DATA.chunks[key]
 	if flat then
 		for i = 1, #flat, 5 do
-			spawnModel(DATA.prefabKeys[flat[i]], flat[i + 1], flat[i + 2], flat[i + 3], flat[i + 4], props)
+			local prefab = DATA.prefabKeys[flat[i]]
+			local model = spawnModel(prefab, flat[i + 1], flat[i + 2], flat[i + 3], flat[i + 4], DATA.miudezas[prefab] and small or props)
+			if DATA.miudezas[prefab] then
+				for _, part in ipairs(model:GetChildren()) do
+					if part:IsA("BasePart") then part.CastShadow = false end
+				end
+			end
 		end
 	end
 	for _, index in ipairs(placesByChunk[key] or {}) do
@@ -572,7 +594,8 @@ local function loadChunk(key)
 	if nightOn then paintWindows(places, true) end
 	props.Parent = scenery
 	places.Parent = placeRoot
-	loaded[key] = { props, places }
+	small.Parent = details
+	loaded[key] = { props, places, small }
 end
 
 local function unloadChunk(key)
@@ -585,6 +608,7 @@ local function unloadChunk(key)
 	end
 	pair[1]:Destroy()
 	pair[2]:Destroy()
+	pair[3]:Destroy()
 	loaded[key] = nil
 end
 

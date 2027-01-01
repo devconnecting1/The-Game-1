@@ -11,7 +11,7 @@ import {
   buildKingshotServerLuau,
 } from './kingshotLuau';
 import { buildKingshotPrefabsLuau } from './kingshotPrefabs';
-import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
+import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
 import { buildGatherServerLuau } from './gatherLuau';
 
 function escapeXml(str: string): string {
@@ -201,9 +201,13 @@ export function buildRbxlxFromSpec(spec: SceneSpec): string {
   // Castle-linked frontier wall are rendered purely locally from ReplicatedStorage.KingshotPrefabs
   // so no player can ever see or modify another player's Base or Terreno!
   const staticParts = spec.parts.filter((part) => !part.plotId && !isMutableWallPart(part.name));
-  // Árvores, arbustos, pedras e montanhas vão num grupo com contorno de desenho;
-  // o chão e os caminhos ficam fora para o traço não virar moldura no terreno.
-  const isScenery = (name: string) => /^(Pine|Oak|Birch|Cypress|Shrub|Rock|LogFallen|HorizonMtn|FlankMtn|HayStack|HayCap|CampTent)/.test(name);
+  // Tudo que tem altura (árvores, roças, cercas, pedras, montanhas, postes) vai num grupo com
+  // contorno de desenho; chão, estradas, nuvens e o capim miúdo ficam fora para o traço não virar
+  // moldura no terreno nem risco preto.
+  const isScenery = (name: string) =>
+    /^(Pine|FarTree|Shrub|Rock|LogFallen|HorizonMtn|FlankMtn|Hay|Camp|WoodStack|Sign|Farm(Post|Rail|Crop)|Lamp(Base|Post|Collar|Cap|Finial))/.test(
+      name
+    );
   const scenery = staticParts.filter((part) => isScenery(part.name));
   const ground = staticParts.filter((part) => !isScenery(part.name));
   const staticXml = `${ground.map(serializePart).join('\n')}
@@ -336,6 +340,13 @@ export function buildRbxlxFromSpec(spec: SceneSpec): string {
         <Content name="LinkedSource"><null></null></Content>
         <string name="Name">KingshotMundoDados</string>
         <ProtectedString name="Source">${escapeXml(buildWorldDataLuau())}</ProtectedString>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="${nextRef('MOD')}">
+      <Properties>
+        <Content name="LinkedSource"><null></null></Content>
+        <string name="Name">KingshotMundoCenario</string>
+        <ProtectedString name="Source">${escapeXml(buildWorldSceneryLuau())}</ProtectedString>
       </Properties>
     </Item>
   </Item>

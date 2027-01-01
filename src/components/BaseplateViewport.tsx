@@ -12,6 +12,7 @@ import {
   isHiddenUnbuiltFurniturePart,
 } from '../game/buildingInteriors';
 import { debugInfo, debugWarn } from '../game/debugLog';
+import { isMountainRock } from '../game/overlap';
 import {
   canUseFreeCamera,
   clampCameraTarget,
@@ -339,8 +340,12 @@ function inkThickness(p: ScenePartSpec): number {
   const maxDim = Math.max(sx, sy, sz);
   if (maxDim < 1.1 || sy <= 0.45) return 0;
   // Montanhas sem traço: cada rocha é montada com várias peças e as emendas apareceriam
-  if (/^(HorizonMtn|FlankMtn|BackRidge)/.test(p.name)) return 0;
+  if (isMountainRock(p.name)) return 0;
   if (p.name.startsWith('Valley') || p.name.startsWith('Foothill')) return 0;
+  // Capim, samambaia e trevo são miúdos demais: o traço viraria risco preto
+  if (/^(GrassTuft|MeadowFern|CloverMat)/.test(p.name)) return 0;
+  // Pinheiro: traço fino, senão as emendas das rampas escurecem a árvore de longe
+  if (/^(PineT|FarTree)/.test(p.name)) return 0.05;
   return Math.min(0.13, Math.max(0.05, Math.min(sx, sy, sz) * 0.1));
 }
 

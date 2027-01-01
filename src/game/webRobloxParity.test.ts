@@ -65,7 +65,7 @@ import { buildKingshotPrefabsLuau } from './kingshotPrefabs';
 import { buildKingshotRbxlx, toRobloxGeometry } from './rbxlxBuilder';
 import { buildKingdomSceneSpec } from './sceneSpec';
 import { PartBuilder, type ScenePartSpec } from './sceneTypes';
-import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
+import { buildWorldClientLuau, buildWorldDataLuau, buildWorldSceneryLuau } from './worldLuau';
 import { getWorldMap, WORLD_PREFABS, type PrefabKey } from './worldMapSpec';
 import { buildBotCastleProfile, buildBotScoutReport } from './worldCastleIntel';
 
@@ -721,7 +721,7 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
     }
   });
 
-  const chunks = data.chunks as Record<string, number[]>;
+  const chunks = luaReturn(buildWorldSceneryLuau()) as unknown as Record<string, number[]>;
   const instances = Object.values(chunks).reduce((sum, list) => sum + list.length / 5, 0);
   compare.same('objetos espalhados no mundo', map.landmarks.length + map.props.length, instances);
 

@@ -324,7 +324,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           : part.shape === 'cylinder' && part.size[0] > 14
             ? 'disc'
             : (part.shape ?? 'box');
-        const key = `${cell}|${shape}|${glowKind(part)}`;
+        const key = `${cell}|${shape}|${glowKind(part)}|${part.miudeza ? 'miudo' : ''}`;
         let list = buckets.get(key);
         if (!list) {
           list = [];
@@ -334,15 +334,16 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       }
       const built: THREE.InstancedMesh[] = [];
       for (const [key, list] of buckets) {
-        const [cell, shape, glow] = key.split('|') as [string, keyof typeof shapes, keyof typeof materials];
+        const [cell, shape, glow, small] = key.split('|') as [string, keyof typeof shapes, keyof typeof materials, string];
         const isGround = cell === 'chao';
-        built.push(buildInstancedBucket(shapes[shape], materials[glow], list, !isGround, true));
-        if (!isGround) {
+        // Chão e detalhes miúdos: sem sombra própria e sem contorno
+        const flatish = isGround || small === 'miudo';
+        built.push(buildInstancedBucket(shapes[shape], materials[glow], list, !flatish, true));
+        if (!flatish) {
           const outlined = list.filter(
             (p) =>
               p.size[1] > 0.9 &&
               Math.max(...p.size) >= 1.1 &&
-              !p.name.startsWith('Capim') &&
               !p.name.startsWith('MtnPe')
           );
           if (outlined.length > 0) built.push(buildInkOutline(shapes[shape], inkMat, outlined));
