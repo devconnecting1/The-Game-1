@@ -1,3 +1,4 @@
+import { getFurnitureCapacityBonus } from './buildingInteriors';
 import { armyPower, botPower } from './gathering';
 import {
   MAX_BUILDING_LEVEL,
@@ -123,6 +124,14 @@ export function getBarracksLevelTable(): BarracksLevelStats[] {
   return Array.from({ length: MAX_BUILDING_LEVEL }, (_, i) => getBarracksStats(i + 1));
 }
 
+/** Soldados por lote: o nível do Quartel mais os móveis do interior. */
+export function getBarracksBatchCapacity(
+  level: number,
+  rt?: { furnitureLevels?: Record<string, number> }
+): number {
+  return getBarracksStats(level).trainingCapacity + getFurnitureCapacityBonus(rt);
+}
+
 /** Passive training speed bonus from player's alliance/keep context (always honest & real). */
 export function getBonusTrainingSpeedPct(state: KingdomState): number {
   const keepLv = state.plots.centro?.level ?? 1;
@@ -161,7 +170,7 @@ export function getMaxTrainableBatch(
   if (barracksLv <= 0) {
     return { capacity: 0, byResources: 0, maxBatch: 0 };
   }
-  const capacity = getBarracksStats(barracksLv).trainingCapacity;
+  const capacity = getBarracksBatchCapacity(barracksLv, state.plots.quartel);
   const spec = TROOP_SPECS[type];
   const byGold = Math.floor(Math.max(0, state.gold) / spec.cost.gold);
   const byFood = Math.floor(Math.max(0, state.food) / spec.cost.food);

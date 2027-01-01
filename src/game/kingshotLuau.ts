@@ -20,7 +20,11 @@ import {
   getBuildingScaffoldBox,
   TOWER_TIMER_MULTIPLIERS,
 } from './constructionTimers';
-import { INTERIOR_FURNITURE } from './buildingInteriors';
+import {
+  CUTAWAY_PART_PREFIXES,
+  INTERIOR_FURNITURE,
+  OPTIONAL_FURNITURE_PARTS,
+} from './buildingInteriors';
 import { PLOT_DEFINITIONS, RESOURCE_PLOT_SPECS } from './kingdomState';
 
 /** Tabelas do cartão "Produção automática", geradas dos mesmos dados que a web usa. */
@@ -45,6 +49,24 @@ ${resources.join('\n')}
 \t}
 \tlocal FURNITURE_PROD = {
 ${furniture.join('\n')}
+\t}`;
+}
+
+/** Peças que o corte esconde, geradas das mesmas listas que a web usa. */
+function buildLuaCutawayTables(): string {
+  const list = (items: string[]) => `{ ${items.map((i) => `"${i}"`).join(', ')} }`;
+  const prefixes = Object.entries(CUTAWAY_PART_PREFIXES).map(
+    ([kind, items]) => `\t\t${kind} = ${list(items)},`
+  );
+  const optional = Object.entries(OPTIONAL_FURNITURE_PARTS).map(([kind, byId]) => {
+    const rows = Object.entries(byId).map(([id, items]) => `${id} = ${list(items)}`);
+    return `\t\t${kind} = { ${rows.join(', ')} },`;
+  });
+  return `local CUTAWAY_PART_PREFIXES = {
+${prefixes.join('\n')}
+\t}
+\tlocal OPTIONAL_FURNITURE_PARTS = {
+${optional.join('\n')}
 \t}`;
 }
 
@@ -314,29 +336,29 @@ local TROOP_STATS = {
 
 local PLOT_DEFS = {
 	centro   = { label = "Centro da Vila",       kind = "keep",      x = 0,   z = 0,   cost = 0,   food = 0,  power = 900, maxLv = 25, startLv = 1, prodFood = 12, prodGold = 45 },
-	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  power = 260, maxLv = 25, startLv = 1, prodFood = 38, prodGold = 10 },
-	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18 },
-	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18 },
-	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, prodFood = 65, prodGold = 15 },
+	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  power = 260, maxLv = 25, startLv = 1, prodFood = 38, prodGold = 10, yaw = 0.42 },
+	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18, yaw = -0.5 },
+	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, power = 190, maxLv = 25, startLv = 1, prodFood = 0, prodGold = 18, yaw = -0.38 },
+	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, prodFood = 65, prodGold = 15, yaw = 0.55 },
 	salao    = { label = "Salão Real",           kind = "greathall", x = 0,   z = -68, cost = 320, food = 80, power = 780, maxLv = 25, startLv = 0, prodFood = 10, prodGold = 45 },
-	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, power = 460, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 78 },
-	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, power = 680, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 92 },
-	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, power = 820, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 20 },
-	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -62, z = 22,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24 },
-	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24 },
-	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 1, towerType = "arrow", prodFood = 0, prodGold = 0 },
-	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre3   = { label = "Torre Leste",          kind = "tower",     x = 44,  z = 28,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0 },
-	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15 },
-	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92 },
-	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78 },
-	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78 },
-	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15 },
-	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92 },
-	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 1, zone = "globais", prodFood = 0, prodGold = 0 },
-	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 0, zone = "globais", prodFood = 0, prodGold = 0 },
+	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, power = 460, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 78, yaw = -0.45 },
+	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, power = 680, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 92, yaw = -0.55 },
+	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, power = 820, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 20, yaw = 0.5 },
+	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -66, z = 22,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24, yaw = 0.95 },
+	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, power = 220, maxLv = 25, startLv = 0, prodFood = 0,  prodGold = 24, yaw = 1.85 },
+	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 1, towerType = "arrow", prodFood = 0, prodGold = 0, yaw = 0.2 },
+	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = -0.7 },
+	torre3   = { label = "Torre Leste",          kind = "tower",     x = 42.8,  z = 28,  cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = 0.08 },
+	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = -0.9 },
+	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, power = 180, maxLv = 25, startLv = 0, prodFood = 0, prodGold = 0, yaw = 0.9 },
+	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15, yaw = 0.14 },
+	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92, yaw = -0.1 },
+	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78, yaw = 3.02 },
+	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 78, yaw = 0.08 },
+	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 65, prodGold = 15, yaw = -0.16 },
+	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, power = 420, maxLv = 25, startLv = 0, zone = "terreno", customizableResource = true, prodFood = 0, prodGold = 92, yaw = 3.28 },
+	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 1, zone = "globais", prodFood = 0, prodGold = 0, yaw = 0.14 },
+	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, power = 0, maxLv = 25, startLv = 0, zone = "globais", prodFood = 0, prodGold = 0, yaw = -0.12 },
 }
 
 local INTERIOR_FURNITURE = {
@@ -351,6 +373,18 @@ local INTERIOR_FURNITURE = {
 		{ id = "mesa_abrigo", name = "Mesa Comunitária",     startLv = 1, maxLv = 10, baseGold = 12, stepGold = 12, foodPerLv = 1, goldPerLv = 2, powerPerLv = 25 },
 		{ id = "suporte",     name = "Suporte de exposição", startLv = 0, maxLv = 10, baseGold = 10, stepGold = 12, foodPerLv = 0, goldPerLv = 2, powerPerLv = 25 },
 		{ id = "armario",     name = "Baú & Despensa",       startLv = 0, maxLv = 10, baseGold = 20, stepGold = 16, foodPerLv = 1, goldPerLv = 3, powerPerLv = 35 },
+	},
+	barracks = {
+		{ id = "beliche_tropa", name = "Beliche da Tropa",  startLv = 1, maxLv = 10, baseGold = 30, stepGold = 25, foodPerLv = 0, goldPerLv = 0, powerPerLv = 20, capPerLv = 3 },
+		{ id = "suporte_armas", name = "Suporte de Armas",  startLv = 1, maxLv = 10, baseGold = 30, stepGold = 25, foodPerLv = 0, goldPerLv = 0, powerPerLv = 60 },
+		{ id = "boneco",        name = "Boneco de Treino",  startLv = 0, maxLv = 10, baseGold = 25, stepGold = 20, foodPerLv = 0, goldPerLv = 0, powerPerLv = 45 },
+		{ id = "mesa_comando",  name = "Mesa de Comando",   startLv = 0, maxLv = 10, baseGold = 40, stepGold = 30, foodPerLv = 0, goldPerLv = 0, powerPerLv = 15, capPerLv = 2 },
+	},
+	keep = {
+		{ id = "trono",       name = "Trono Real",       startLv = 1, maxLv = 10, baseGold = 40, stepGold = 35, foodPerLv = 0, goldPerLv = 0, powerPerLv = 80 },
+		{ id = "mesa_guerra", name = "Mesa de Guerra",   startLv = 1, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 0, goldPerLv = 2, powerPerLv = 40 },
+		{ id = "cofre",       name = "Cofre Real",       startLv = 0, maxLv = 10, baseGold = 50, stepGold = 40, foodPerLv = 0, goldPerLv = 6, powerPerLv = 20 },
+		{ id = "banquete",    name = "Mesa de Banquete", startLv = 0, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 5, goldPerLv = 0, powerPerLv = 20 },
 	},
 }
 
@@ -1094,6 +1128,11 @@ TrainTroopRE.OnServerEvent:Connect(function(player, troopType, rawQty)
 		return
 	end
 	local cap = math.floor(13 + qLv * 4.4 + 0.5)
+	local furn = (typeof(qSt.furnitureLevels) == "table") and qSt.furnitureLevels or {}
+	for _, fSpec in ipairs(INTERIOR_FURNITURE.barracks) do
+		local fLv = math.clamp(math.floor(tonumber(furn[fSpec.id]) or fSpec.startLv), fSpec.startLv, fSpec.maxLv)
+		cap += (fLv - fSpec.startLv) * (fSpec.capPerLv or 0)
+	end
 	local qty = math.clamp(math.floor(tonumber(rawQty) or 1), 1, cap)
 	local totalGold = spec.cost * qty
 	local totalFood = spec.food * qty
@@ -2134,29 +2173,29 @@ local RESOURCE_STATS = {
 
 local PLOT_DEFS = {
 	centro   = { label = "Centro da Vila",       kind = "keep",      x = 0,   z = 0,   cost = 0,   food = 0,  maxLv = 25 },
-	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  maxLv = 25 },
-	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, maxLv = 25 },
-	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, maxLv = 25 },
-	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, maxLv = 25 },
+	cozinha  = { label = "Cozinha Real",         kind = "kitchen",   x = -36, z = -19, cost = 140, food = 0,  maxLv = 25, yaw = 0.42 },
+	casa1    = { label = "Abrigo 1",             kind = "cottage",   x = 10,   z = -38, cost = 100, food = 30, maxLv = 25, yaw = -0.5 },
+	casa2    = { label = "Abrigo 2",             kind = "cottage",   x = 40,  z = -22, cost = 100, food = 30, maxLv = 25, yaw = -0.38 },
+	moinho   = { label = "Moinho de Trigo",      kind = "windmill",  x = -56, z = -62, cost = 240, food = 40, maxLv = 25, yaw = 0.55 },
 	salao    = { label = "Salão Real",           kind = "greathall", x = 0,   z = -68, cost = 320, food = 80, maxLv = 25 },
-	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, maxLv = 25 },
-	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, maxLv = 25 },
-	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, maxLv = 25 },
-	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -62, z = 22,  cost = 130, food = 40, maxLv = 25 },
-	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, maxLv = 25, yaw = math.pi },
-	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, maxLv = 25 },
-	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, maxLv = 25 },
-	torre3   = { label = "Torre Leste",          kind = "tower",     x = 44,  z = 28,  cost = 120, food = 40, maxLv = 25 },
-	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, maxLv = 25 },
-	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, maxLv = 25 },
-	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = math.pi },
-	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true },
-	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = math.pi },
-	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais" },
-	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais" },
+	serraria = { label = "Serraria da Floresta", kind = "sawmill",   x = 54,  z = -66, cost = 280, food = 60, maxLv = 25, yaw = -0.45 },
+	fundicao = { label = "Fundição Real",        kind = "smelter",   x = 80,  z = -30, cost = 360, food = 80, maxLv = 25, yaw = -0.55 },
+	quartel  = { label = "Quartel",              kind = "barracks",  x = -68, z = -20, cost = 260, food = 90, maxLv = 25, yaw = 0.5 },
+	casa3    = { label = "Abrigo 3",             kind = "cottage",   x = -66, z = 22,  cost = 130, food = 40, maxLv = 25, yaw = 0.95 },
+	casa4    = { label = "Abrigo 4",             kind = "cottage",   x = -40, z = 52,  cost = 130, food = 40, maxLv = 25, yaw = 1.85 },
+	torre1   = { label = "Torre Sul",            kind = "tower",     x = 6,   z = 54,  cost = 120, food = 40, maxLv = 25, yaw = 0.2 },
+	torre2   = { label = "Torre Oeste",          kind = "tower",     x = -32, z = 22,  cost = 120, food = 40, maxLv = 25, yaw = -0.7 },
+	torre3   = { label = "Torre Leste",          kind = "tower",     x = 42.8,  z = 28,  cost = 120, food = 40, maxLv = 25, yaw = 0.08 },
+	torre4   = { label = "Torre Noroeste",       kind = "tower",     x = -28, z = -68, cost = 120, food = 40, maxLv = 25, yaw = -0.9 },
+	torre5   = { label = "Torre Nordeste",       kind = "tower",     x = 28,  z = -68, cost = 120, food = 40, maxLv = 25, yaw = 0.9 },
+	terreno1 = { label = "Lote Oeste I",         kind = "windmill",  x = 2,   z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 0.14 },
+	terreno2 = { label = "Lote Oeste II",        kind = "smelter",   x = 26,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = -0.1 },
+	terreno3 = { label = "Lote Sul Oeste",       kind = "sawmill",   x = 14,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 3.02 },
+	terreno4 = { label = "Lote Leste I",         kind = "sawmill",   x = 82,  z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 0.08 },
+	terreno5 = { label = "Lote Leste II",        kind = "windmill",  x = 106, z = 118, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = -0.16 },
+	terreno6 = { label = "Lote Sul Leste",       kind = "smelter",   x = 94,  z = 148, cost = 240, food = 40, maxLv = 25, zone = "terreno", customizableResource = true, yaw = 3.28 },
+	placar   = { label = "Praça dos Líderes",    kind = "leaderboard", x = -96, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais", yaw = 0.14 },
+	alianca  = { label = "Sede da Aliança",      kind = "alliance",    x = -54, z = 118, cost = 0, food = 0, maxLv = 25, zone = "globais", yaw = -0.12 },
 }
 
 local function getUpgradeCost(def, currentLv, st)
@@ -4057,9 +4096,27 @@ do
 		mesa_abrigo = { "CotTable", "CotStool" },
 		suporte     = { "CotDisplay", "CotShelf" },
 		armario     = { "CotChest", "CotBucket", "CotBroom" },
+		-- Quartel
+		beliche_tropa = { "BarBunk" },
+		suporte_armas = { "BarArmBase", "BarArmPost", "BarArmRail", "BarArmBlade", "BarArmGrip", "BarArmGuard" },
+		boneco        = { "BarDummy" },
+		mesa_comando  = { "BarMesa" },
+		-- Salão do Trono (Castelo)
+		trono       = { "KeepThrone", "KeepDais" },
+		mesa_guerra = { "KeepMap" },
+		cofre       = { "KeepVault" },
+		banquete    = { "KeepFeast" },
 	}
 
 	local FURNITURE_CAMERA_ANGLES = {
+		beliche_tropa = { yaw = -0.62, pitch = 0.46 },
+		suporte_armas = { yaw = -0.35, pitch = 0.3 },
+		boneco        = { yaw = -0.5,  pitch = 0.38 },
+		mesa_comando  = { yaw = -0.62, pitch = 0.6 },
+		trono       = { yaw = -0.4,  pitch = 0.36 },
+		mesa_guerra = { yaw = -0.62, pitch = 0.62 },
+		cofre       = { yaw = -0.5,  pitch = 0.46 },
+		banquete    = { yaw = -0.75, pitch = 0.56 },
 		forno       = { yaw = 0.72,  pitch = 0.44 },
 		aparador    = { yaw = -0.52, pitch = 0.50 },
 		mesa        = { yaw = -0.62, pitch = 0.56 },
@@ -4308,7 +4365,9 @@ do
 				table.insert(filtered, row)
 			end
 		end
-		return renderComicPreviewFromRows(filtered, parent, pos, size, zIndex)
+		-- A peça vem girada como está na vila; a câmera da miniatura gira junto
+		local def = PLOT_DEFS[string.match(prefabKey, "^[^:]+")]
+		return renderComicPreviewFromRows(filtered, parent, pos, size, zIndex, { yaw = -0.62 - (def and def.yaw or 0) })
 	end
 
 	local furnCacheStore = Instance.new("Frame")
@@ -4361,7 +4420,7 @@ do
 		end
 
 		-- Canonical yaw=0 prefab lets all 4 Abrigos (casa1..4) share identical cached 3D furniture previews
-		local canonicalPlot = (kind == "cottage") and "casa1" or "cozinha"
+		local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or (kind == "keep" and "centro") or "cozinha"
 		local srcRows = PREFABS[canonicalPlot .. ":t" .. tostring(tier)] or PREFABS[canonicalPlot .. ":t1"] or PREFABS[plotId .. ":t1"]
 		local prefixes = FURNITURE_PART_MATCHERS[furnId]
 		local filtered = {}
@@ -4377,7 +4436,8 @@ do
 			wrapName = "FurnPreview_" .. tostring(furnId),
 			isFurniture = true,
 			isDimmed = isDimmed,
-			yaw = ang.yaw,
+			-- O prefab vem girado como na vila: a câmera gira junto e o móvel aparece de frente
+			yaw = ang.yaw - ((PLOT_DEFS[canonicalPlot] or {}).yaw or 0),
 			pitch = ang.pitch,
 		})
 		furnPreviewCache[cacheKey] = holder
@@ -4437,10 +4497,22 @@ local CLIENT_INTERIOR_FURNITURE = {
 		{ id = "suporte",     name = "Suporte de exposição", desc = "Estante para provisões e utensílios. Também serve como banquinho.", startLv = 0, maxLv = 10, baseGold = 10, stepGold = 12 },
 		{ id = "armario",     name = "Baú & Despensa",       desc = "Guarda ferramentas, balde e reservas para manter o abrigo organizado.", startLv = 0, maxLv = 10, baseGold = 20, stepGold = 16 },
 	},
+	barracks = {
+		{ id = "beliche_tropa", name = "Beliche da Tropa",  desc = "Mais camas para a guarnição: cabem mais soldados em cada lote.", startLv = 1, maxLv = 10, baseGold = 30, stepGold = 25, capPerLv = 3, powerPerLv = 20, worker = true, recommended = true },
+		{ id = "suporte_armas", name = "Suporte de Armas",  desc = "Lâminas e escudos em ordem aumentam o poder do reino.", startLv = 1, maxLv = 10, baseGold = 30, stepGold = 25, powerPerLv = 60 },
+		{ id = "boneco",        name = "Boneco de Treino",  desc = "Treino diário deixa a guarnição mais forte.", startLv = 0, maxLv = 10, baseGold = 25, stepGold = 20, powerPerLv = 45 },
+		{ id = "mesa_comando",  name = "Mesa de Comando",   desc = "Com o mapa na mesa, cada lote sai mais organizado e maior.", startLv = 0, maxLv = 10, baseGold = 40, stepGold = 30, capPerLv = 2, powerPerLv = 15 },
+	},
+	keep = {
+		{ id = "trono",       name = "Trono Real",       desc = "Um trono à altura do reino impõe respeito e aumenta o poder.", startLv = 1, maxLv = 10, baseGold = 40, stepGold = 35, foodPerLv = 0, goldPerLv = 0, powerPerLv = 80 },
+		{ id = "mesa_guerra", name = "Mesa de Guerra",   desc = "Com o mapa aberto, o conselho cuida melhor das rotas e da defesa.", startLv = 1, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 0, goldPerLv = 2, powerPerLv = 40 },
+		{ id = "cofre",       name = "Cofre Real",       desc = "Guarda os impostos com segurança e faz o ouro render mais.", startLv = 0, maxLv = 10, baseGold = 50, stepGold = 40, foodPerLv = 0, goldPerLv = 6, powerPerLv = 20, worker = true, recommended = true },
+		{ id = "banquete",    name = "Mesa de Banquete", desc = "Banquetes organizados aproveitam melhor a comida do reino.", startLv = 0, maxLv = 10, baseGold = 35, stepGold = 30, foodPerLv = 5, goldPerLv = 0, powerPerLv = 20 },
+	},
 }
 
 local function hasCutawayInterior(kind)
-	return kind == "kitchen" or kind == "cottage"
+	return kind == "kitchen" or kind == "cottage" or kind == "barracks" or kind == "keep"
 end
 
 local function getClientFurnitureLv(kind, st, spec)
@@ -4474,17 +4546,11 @@ local showOuterUpgradePlotId = nil
 
 local restoreCutawayPlot, applyCutawayRoof
 do
-	local function isCutawayRoofPartName(kind, partName)
-		if kind == "kitchen" then
-			return string.sub(partName, 1, 7) == "KitRoof"
-				or string.sub(partName, 1, 7) == "KitChim"
-				or string.sub(partName, 1, 8) == "KitSmoke"
-				or string.sub(partName, 1, 9) == "KitAwning"
-				or string.sub(partName, 1, 10) == "KitLantern"
-		elseif kind == "cottage" then
-			return string.sub(partName, 1, 7) == "CotRoof"
-				or string.sub(partName, 1, 7) == "CotChim"
-				or string.sub(partName, 1, 8) == "CotSmoke"
+	${buildLuaCutawayTables()}
+
+	local function startsWithAny(name, prefixes)
+		for _, prefix in ipairs(prefixes) do
+			if string.sub(name, 1, #prefix) == prefix then return true end
 		end
 		return false
 	end
@@ -4509,19 +4575,18 @@ do
 		if not plotId or not hasCutawayInterior(kind) then return end
 		local folder = localPlotsFolder:FindFirstChild("Plot_" .. plotId)
 		if not folder then return end
-		local suporteBuilt = true
-		local armarioBuilt = true
-		if kind == "cottage" then
-			suporteBuilt = getClientFurnitureLv("cottage", st, CLIENT_INTERIOR_FURNITURE.cottage[3]) > 0
-			armarioBuilt = getClientFurnitureLv("cottage", st, CLIENT_INTERIOR_FURNITURE.cottage[4]) > 0
+		local hidden = { table.unpack(CUTAWAY_PART_PREFIXES[kind]) }
+		for _, spec in ipairs(CLIENT_INTERIOR_FURNITURE[kind]) do
+			local parts = OPTIONAL_FURNITURE_PARTS[kind][spec.id]
+			if parts and getClientFurnitureLv(kind, st, spec) <= 0 then
+				for _, prefix in ipairs(parts) do
+					table.insert(hidden, prefix)
+				end
+			end
 		end
 		for _, inst in ipairs(folder:GetDescendants()) do
 			if inst:IsA("BasePart") then
-				local hideRoof = isCutawayRoofPartName(kind, inst.Name)
-				local nm = inst.Name
-				local hideUnbuiltStand = (kind == "cottage" and not suporteBuilt and (string.sub(nm, 1, 10) == "CotDisplay" or string.sub(nm, 1, 8) == "CotShelf"))
-				local hideUnbuiltChest = (kind == "cottage" and not armarioBuilt and (string.sub(nm, 1, 8) == "CotChest" or string.sub(nm, 1, 9) == "CotBucket" or string.sub(nm, 1, 8) == "CotBroom"))
-				if hideRoof or hideUnbuiltStand or hideUnbuiltChest then
+				if startsWithAny(inst.Name, hidden) then
 					cutawayOriginals[inst] = { tr = inst.Transparency, cc = inst.CanCollide, cs = inst.CastShadow }
 					inst.Transparency = 1
 					inst.CanCollide = false
@@ -6150,7 +6215,8 @@ local function renderPlotModal(plotId, st, def)
 			)
 			renderTowerSellControls(plotId, def, st, displayLabel, 138)
 		end
-	elseif hasCutawayInterior(def.kind) and lv > 0 and showOuterUpgradePlotId ~= plotId then
+	elseif hasCutawayInterior(def.kind) and lv > 0 and showOuterUpgradePlotId ~= plotId
+		and not (def.kind == "keep" and showOuterUpgradePlotId == "janela") then
 		clearLocalPreviewGhost()
 		applyCutawayRoof(plotId, def.kind, st)
 		modalBg.BackgroundTransparency = 1
@@ -6329,12 +6395,32 @@ local function renderPlotModal(plotId, st, def)
 
 			-- Clean 2x2 stat grid matching the Web panel (Tempo, Atributos, Produção, Moradores)
 			local nextLvVal = math.min(activeItem.maxLv, activeLv + 1)
-			local statTiles = {
+			local statTiles
+			if def.kind == "keep" then
+				local gained = activeLv - activeItem.startLv
+				local nextOk = activeLv < activeItem.maxLv
+				statTiles = {}
+				for _, info in ipairs({ { "Ouro/min", activeItem.goldPerLv }, { "Comida/min", activeItem.foodPerLv }, { "Poder", activeItem.powerPerLv } }) do
+					if info[2] > 0 then
+						table.insert(statTiles, { info[1], "+" .. tostring(gained * info[2]), nextOk and ("+" .. tostring(info[2])) or "" })
+					end
+				end
+			elseif def.kind == "barracks" then
+				local gained = activeLv - activeItem.startLv
+				local nextOk = activeLv < activeItem.maxLv
+				statTiles = {}
+				if activeItem.capPerLv then
+					table.insert(statTiles, { "Vagas no lote", "+" .. tostring(gained * activeItem.capPerLv), nextOk and ("+" .. tostring(activeItem.capPerLv)) or "" })
+				end
+				table.insert(statTiles, { "Poder", "+" .. tostring(gained * activeItem.powerPerLv), nextOk and ("+" .. tostring(activeItem.powerPerLv)) or "" })
+			else
+				statTiles = {
 				{ "Tempo",     tostring(math.max(12, 60 - activeLv * 3)) .. "s", (activeLv < activeItem.maxLv) and "-3s" or "" },
 				{ "Atributos", tostring(10 + activeLv * 5), (activeLv < activeItem.maxLv) and "+5" or "" },
 				{ "Produção",  string.format("%.1f", 4.0 + activeLv * 0.2), (activeLv < activeItem.maxLv) and "+0,2" or "" },
 				{ "Moradores", tostring(isKitchen and 2 or (activeItem.worker and 2 or 1)), (nextLvVal > activeLv and activeItem.id == "beliche") and "+1" or "" },
-			}
+				}
+			end
 			for si, stInfo in ipairs(statTiles) do
 				local col = (si - 1) % 2
 				local row = math.floor((si - 1) / 2)
@@ -6437,10 +6523,58 @@ local function renderPlotModal(plotId, st, def)
 			addCorner(evoBtn, 6)
 			addBorderStroke(evoBtn, Color3.fromRGB(84, 54, 30), 1.2, 0)
 			stripTextOutline(evoBtn)
+			if def.kind == "barracks" then
+				local trainBtn = Instance.new("TextButton")
+				trainBtn.Size = UDim2.new(0, 96, 0, 28)
+				trainBtn.Position = UDim2.new(1, -96, 0, 128)
+				trainBtn.BackgroundColor3 = Color3.fromRGB(141, 156, 72)
+				trainBtn.Text = "Treinar"
+				trainBtn.Font = Enum.Font.GothamBlack
+				trainBtn.TextSize = 12
+				trainBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				trainBtn.ZIndex = 14
+				trainBtn.Parent = content
+				addCorner(trainBtn, 6)
+				addBorderStroke(trainBtn, Color3.fromRGB(79, 88, 39), 1.4, 0)
+				stripTextOutline(trainBtn)
+				trainBtn.MouseButton1Click:Connect(function()
+					barracksTab = "treinar"
+					showOuterUpgradePlotId = plotId
+					renderPlotModal(plotId, localPlotState[plotId], def)
+				end)
+			end
+			if def.kind == "keep" then
+				-- Castelo: o salão é a entrada; a janela de status continua a um toque
+				local janelaBtn = Instance.new("TextButton")
+				janelaBtn.Size = UDim2.new(0, 96, 0, 28)
+				janelaBtn.Position = UDim2.new(1, -96, 0, 128)
+				janelaBtn.BackgroundColor3 = Color3.fromRGB(141, 156, 72)
+				janelaBtn.Text = "Visão Geral"
+				janelaBtn.Font = Enum.Font.GothamBlack
+				janelaBtn.TextSize = 11
+				janelaBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				janelaBtn.ZIndex = 14
+				janelaBtn.Parent = content
+				addCorner(janelaBtn, 6)
+				addBorderStroke(janelaBtn, Color3.fromRGB(79, 88, 39), 1.4, 0)
+				stripTextOutline(janelaBtn)
+				janelaBtn.MouseButton1Click:Connect(function()
+					showOuterUpgradePlotId = "janela"
+					restoreCutawayPlot()
+					setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+					modalTitle.TextXAlignment = Enum.TextXAlignment.Left
+					renderPlotModal(plotId, localPlotState[plotId], def)
+				end)
+			end
 			evoBtn.MouseButton1Click:Connect(function()
+				if def.kind == "barracks" then barracksTab = "detalhes" end
 				showOuterUpgradePlotId = plotId
 				restoreCutawayPlot()
-				setCameraGoal(Vector3.new(def.x - 10, 30, def.z + 36), Vector3.new(def.x, 10.5, def.z - 4))
+				if def.kind == "keep" then
+					setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+				else
+					setCameraGoal(Vector3.new(def.x - 10, 30, def.z + 36), Vector3.new(def.x, 10.5, def.z - 4))
+				end
 				modalBg.BackgroundTransparency = 0.84
 				modalTitle.TextXAlignment = Enum.TextXAlignment.Center
 				renderPlotModal(plotId, localPlotState[plotId], def)
@@ -6448,6 +6582,10 @@ local function renderPlotModal(plotId, st, def)
 		else
 			local resList = isKitchen
 				and { { "Alden · Cozinheiro", "Forno — Preparando refeições" }, { "Marta · Ajudante", "Aparador — Organizando a fila" } }
+				or def.kind == "keep"
+				and { { "Helena · Conselheira", "Mesa de Guerra — Planejando a defesa" }, { "Otávio · Tesoureiro", "Cofre Real — Contando os impostos" } }
+				or def.kind == "barracks"
+				and { { "Sargento Nunes · Instrutor", "Boneco de Treino — Treinando recrutas" }, { "Iara · Armeira", "Suporte de Armas — Afiando as lâminas" } }
 				or { { "Bento · Morador", "Beliche — Descansando no abrigo" }, { "Lívia · Artesã", "Mesa Comunitária — Organizando suprimentos" } }
 			for idx, r in ipairs(resList) do
 				local row = Instance.new("Frame")
@@ -6473,7 +6611,7 @@ local function renderPlotModal(plotId, st, def)
 			end
 		end
 
-		-- Flush bottom 2-tab bar (Mobília | Residentes) for both Cozinha and Abrigo
+		-- Flush bottom 2-tab bar (Mobília | Residentes) for Cozinha, Abrigo and Quartel
 		local mTab = Instance.new("TextButton")
 		mTab.Size = UDim2.new(0.5, 0, 0, 36)
 		mTab.Position = UDim2.new(0, 0, 1, -36)
@@ -6547,7 +6685,11 @@ local function renderPlotModal(plotId, st, def)
 				if lv >= m.lv then curTier = m
 				elseif not nextTier then nextTier = m end
 			end
-			local cap = bCap(lv)
+			local capBonus = 0
+			for _, spec in ipairs(CLIENT_INTERIOR_FURNITURE.barracks) do
+				capBonus += (getClientFurnitureLv("barracks", st, spec) - spec.startLv) * (spec.capPerLv or 0)
+			end
+			local cap = bCap(lv) + capBonus
 			local spd = bSpd(lv)
 			local pwr = bPwr(lv)
 			local statsFolder = player:FindFirstChild("leaderstats")
@@ -7108,16 +7250,19 @@ local function renderPlotModal(plotId, st, def)
 					addBorderStroke(rec, Color3.fromRGB(150, 171, 84), 1.2, 0)
 				end
 
-				-- Bottom 3 tabs: Detalhes / Aprimorar / Treinar
+				-- Abas de baixo: Detalhes / Aprimorar / Treinar / Interior (fora de obra)
 				local tabs = {
 					{ id = "detalhes", lbl = "Detalhes" },
 					{ id = "aprimorar", lbl = "Aprimorar" },
 					{ id = "treinar", lbl = "Treinar" },
 				}
+				if not st.construction then
+					table.insert(tabs, { id = "interior", lbl = "Interior" })
+				end
 				for idx, tb in ipairs(tabs) do
 					local tBtn = Instance.new("TextButton")
-					tBtn.Size = UDim2.new(0.32, -2, 0, 38)
-					tBtn.Position = UDim2.new((idx - 1) * 0.34, 4, 1, -40)
+					tBtn.Size = UDim2.new(1 / #tabs, -6, 0, 38)
+					tBtn.Position = UDim2.new((idx - 1) / #tabs, 3, 1, -40)
 					local isA = barracksTab == tb.id
 					tBtn.BackgroundColor3 = isA and Color3.fromRGB(110, 96, 67) or Color3.fromRGB(250, 247, 238)
 					tBtn.TextColor3 = isA and Color3.fromRGB(251, 248, 239) or Color3.fromRGB(73, 60, 40)
@@ -7129,7 +7274,12 @@ local function renderPlotModal(plotId, st, def)
 					addCorner(tBtn, 8)
 					addBorderStroke(tBtn, isA and Color3.fromRGB(61, 52, 40) or Color3.fromRGB(169, 152, 120), 1.6, 0)
 					tBtn.MouseButton1Click:Connect(function()
-						barracksTab = tb.id
+						if tb.id == "interior" then
+							showOuterUpgradePlotId = nil
+							modalTitle.TextXAlignment = Enum.TextXAlignment.Left
+						else
+							barracksTab = tb.id
+						end
 						renderPlotModal(plotId, localPlotState[plotId], def)
 					end)
 				end
@@ -7170,6 +7320,36 @@ local function renderPlotModal(plotId, st, def)
 			hdrCleanup.AncestryChanged:Connect(function()
 				if not hdrCleanup.Parent and upHeaderBtn and upHeaderBtn.Parent then
 					upHeaderBtn:Destroy()
+				end
+			end)
+		end
+
+		do
+			local salaoBtn = Instance.new("TextButton")
+			salaoBtn.Size = UDim2.new(0, 84, 0, 28)
+			salaoBtn.Position = UDim2.new(1, -222, 0, 7)
+			salaoBtn.BackgroundColor3 = Color3.fromRGB(141, 156, 72)
+			salaoBtn.Text = "Interior"
+			salaoBtn.Font = Enum.Font.GothamBlack
+			salaoBtn.TextSize = 12
+			salaoBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			salaoBtn.ZIndex = 15
+			salaoBtn.Parent = modalHeader
+			addCorner(salaoBtn, 6)
+			addBorderStroke(salaoBtn, Color3.fromRGB(79, 88, 39), 1.8, 0)
+			stripTextOutline(salaoBtn)
+			salaoBtn.MouseButton1Click:Connect(function()
+				showOuterUpgradePlotId = nil
+				setCameraGoal(Vector3.new(def.x - 2, 40, def.z + 27), Vector3.new(def.x, 2, def.z + 5))
+				renderPlotModal(plotId, localPlotState[plotId], def)
+			end)
+			local salaoCleanup = Instance.new("Frame")
+			salaoCleanup.Size = UDim2.new(0, 0, 0, 0)
+			salaoCleanup.BackgroundTransparency = 1
+			salaoCleanup.Parent = content
+			salaoCleanup.AncestryChanged:Connect(function()
+				if not salaoCleanup.Parent and salaoBtn.Parent then
+					salaoBtn:Destroy()
 				end
 			end)
 		end
@@ -7467,7 +7647,7 @@ local function renderPlotModal(plotId, st, def)
 	end
 end
 
-function openPlotModalLocal(plotId, sobATela)
+function openPlotModalLocal(plotId, sobATela, peloToque)
 	if Tela.ocupada() and not sobATela then return end
 	if visitingSnapshot ~= nil then
 		showActionNotice("info", "Visitando " .. tostring(visitingSnapshot.name) .. " (somente leitura). Volte para sua base para construir.")
@@ -7482,7 +7662,12 @@ function openPlotModalLocal(plotId, sobATela)
 	isModalFocused = true
 	if plotId == "centro" or def.kind == "keep" then
 		currentZone = "base"
-		setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+		showOuterUpgradePlotId = (not peloToque) and "janela" or nil
+		if peloToque and (st.level or 0) > 0 and not st.construction then
+			setCameraGoal(Vector3.new(def.x - 2, 40, def.z + 27), Vector3.new(def.x, 2, def.z + 5))
+		else
+			setCameraGoal(Vector3.new(-14, 34, 54), Vector3.new(0, 12.5, -6))
+		end
 	elseif def.zone == "globais" then
 		currentZone = "globais"
 		if def.kind == "leaderboard" then
@@ -7501,10 +7686,17 @@ function openPlotModalLocal(plotId, sobATela)
 		currentZone = "base"
 		local isBehindCastle = (def.z < -10 and math.abs(def.x) < 28)
 		local flank = isBehindCastle and ((def.x >= 0 and 1 or -1) * 14) or -9
-		setCameraGoal(
-			Vector3.new(def.x + flank, isBehindCastle and 40 or 32, def.z + 24),
-			Vector3.new(def.x, 1.5, def.z + 6.5)
-		)
+		-- A câmera gira junto com o prédio, para continuar olhando para a frente aberta dele
+		local turn = CFrame.new(def.x, 0, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
+		if def.kind == "barracks" then
+			-- O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta
+			setCameraGoal(turn * Vector3.new(-3, 36, 23), turn * Vector3.new(0, 1.5, 3))
+		else
+			setCameraGoal(
+				turn * Vector3.new(flank, isBehindCastle and 40 or 32, 24),
+				turn * Vector3.new(0, 1.5, 6.5)
+			)
+		end
 	elseif def.kind == "tower" then
 		currentZone = "base"
 		setCameraGoal(Vector3.new(def.x - 14, 26, def.z + 36), Vector3.new(def.x, 11.5, def.z - 6))
@@ -7537,7 +7729,7 @@ for id, def in pairs(PLOT_DEFS) do
 	local hit = Instance.new("Part")
 	hit.Name = "Hit_" .. id
 	hit.Size = def.kind == "tower" and Vector3.new(13, 14, 13) or (def.kind == "barracks" and Vector3.new(23, 21, 19) or Vector3.new(18, 14, 16))
-	hit.Position = Vector3.new(def.x, def.kind == "barracks" and 10 or 7, def.z)
+	hit.CFrame = CFrame.new(def.x, def.kind == "barracks" and 10 or 7, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
 	hit.Anchored = true
 	hit.CanCollide = false
 	hit.CanTouch = false
@@ -7550,7 +7742,7 @@ for id, def in pairs(PLOT_DEFS) do
 	cd.MaxActivationDistance = 500
 	cd.Parent = hit
 	cd.MouseClick:Connect(function()
-		openPlotModalLocal(id)
+		openPlotModalLocal(id, false, true)
 	end)
 end
 

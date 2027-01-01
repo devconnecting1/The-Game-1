@@ -1,6 +1,7 @@
 /**
  * Pure decoupled definitions & balance rules for Kingshot-style cutaway interior buildings
- * (Cozinha Real + Abrigo 1–4) and the Centro da Vila overview panel.
+ * (Cozinha Real, Abrigo 1–4, Quartel e o Salão do Trono do Centro da Vila) and the
+ * Centro da Vila overview panel.
  * Shared across Web UI, 3D cutaway rendering, unit tests, and Roblox Luau parity.
  */
 
@@ -27,6 +28,8 @@ export interface FurnitureItemSpec {
   goldPerMinPerLv: number;
   foodPerMinPerLv: number;
   powerPerLv: number;
+  /** Vagas a mais por lote de treino a cada nível acima do inicial (só no Quartel). */
+  capacityPerLv?: number;
   buildStatRows: (level: number, currentGold: number, nextCost: number) => FurnitureStatRow[];
 }
 
@@ -52,58 +55,91 @@ export interface KeepOverviewStats {
   perks: Array<KeepPerkSpec & { unlocked: boolean }>;
 }
 
+export type InteriorKind = 'kitchen' | 'cottage' | 'barracks' | 'keep';
+
+/** Prefixos das peças que somem quando o prédio abre para mostrar o interior.
+ *  O Roblox recebe esta mesma lista (kingshotLuau.ts). */
+export const CUTAWAY_PART_PREFIXES: Record<InteriorKind, string[]> = {
+  kitchen: ['KitRoof', 'KitChimney', 'KitChimCap', 'KitSmoke', 'KitAwning', 'KitLantern'],
+  cottage: ['CotRoof', 'CotChim', 'CotSmoke'],
+  // Quartel: sai tudo do 2º andar para cima e a fachada alta do térreo
+  barracks: [
+    'BarCornice',
+    'BarBal',
+    'BarF2',
+    'BarTow',
+    'BarMerlon',
+    'BarPole',
+    'BarFlag',
+    'BarFinial',
+    'BarBanner',
+    'BarGate',
+    'BarF1Win',
+    'BarF1Front',
+    // Cavalete e caixotes do pátio, que tampariam o salão
+    'BarRack',
+    'BarSword',
+    'BarCrate',
+  ],
+  // Castelo: sai tudo acima das paredes do salão (terraço, torre, telhado, bandeira) e a
+  // fachada alta. Ficam o piso, as paredes, a mureta da frente e os móveis
+  keep: [
+    'KeepRoof',
+    'KeepDeck',
+    'KeepMerlon',
+    'KeepUpper',
+    'KeepWin',
+    'KeepPilaster',
+    'KeepCornice',
+    'KeepCrown',
+    'KeepFinial',
+    'KeepFlag',
+    'KeepFront',
+    'KeepDoor',
+    'KeepBanner',
+    'KeepSideSill',
+  ],
+};
+
+/** Peças dos móveis opcionais, escondidas no corte enquanto o móvel não foi construído. */
+export const OPTIONAL_FURNITURE_PARTS: Record<InteriorKind, Record<string, string[]>> = {
+  kitchen: {},
+  cottage: {
+    suporte: ['CotDisplay', 'CotShelf'],
+    armario: ['CotChest', 'CotBucket', 'CotBroom'],
+  },
+  barracks: {
+    boneco: ['BarDummy'],
+    mesa_comando: ['BarMesa'],
+  },
+  keep: {
+    cofre: ['KeepVault'],
+    banquete: ['KeepFeast'],
+  },
+};
+
 /** Returns true for buildings that open a cutaway roof interior when selected. */
-export function hasCutawayInterior(kind: BuildingKind): boolean {
-  return kind === 'kitchen' || kind === 'cottage';
+export function hasCutawayInterior(kind: BuildingKind): kind is InteriorKind {
+  return kind === 'kitchen' || kind === 'cottage' || kind === 'barracks' || kind === 'keep';
 }
 
 /** Returns true when a 3D/Roblox Part name belongs to the removable roof/chimney cutaway shell. */
 export function isCutawayRoofPartName(kind: BuildingKind, partName: string): boolean {
-  if (kind === 'kitchen') {
-    return (
-      partName.startsWith('KitRoof') ||
-      partName.startsWith('KitChimney') ||
-      partName.startsWith('KitChimCap') ||
-      partName.startsWith('KitSmoke') ||
-      partName.startsWith('KitAwning') ||
-      partName.startsWith('KitLantern')
-    );
-  }
-  if (kind === 'cottage') {
-    return (
-      partName.startsWith('CotRoof') ||
-      partName.startsWith('CotChim') ||
-      partName.startsWith('CotSmoke')
-    );
-  }
-  return false;
+  if (!hasCutawayInterior(kind)) return false;
+  return CUTAWAY_PART_PREFIXES[kind].some((prefix) => partName.startsWith(prefix));
 }
 
-/** Returns true when an Abrigo furniture part belongs to an optional item that stays hidden until built (lv > 0). */
+/** Returns true when a furniture part belongs to an optional item that stays hidden until built (lv > 0). */
 export function isHiddenUnbuiltFurniturePart(
   kind: BuildingKind,
   partName: string,
   levels: Record<string, number>
 ): boolean {
-  if (kind !== 'cottage') return false;
-  if ((levels.suporte ?? 0) <= 0) {
-    if (
-      partName.startsWith('CotDisplay') ||
-      partName.startsWith('CotShelf')
-    ) {
-      return true;
-    }
-  }
-  if ((levels.armario ?? 0) <= 0) {
-    if (
-      partName.startsWith('CotChest') ||
-      partName.startsWith('CotBucket') ||
-      partName.startsWith('CotBroom')
-    ) {
-      return true;
-    }
-  }
-  return false;
+  if (!hasCutawayInterior(kind)) return false;
+  return Object.entries(OPTIONAL_FURNITURE_PARTS[kind]).some(
+    ([furnId, prefixes]) =>
+      (levels[furnId] ?? 0) <= 0 && prefixes.some((prefix) => partName.startsWith(prefix))
+  );
 }
 
 function fmtComma(num: number, decimals = 1): string {
@@ -111,7 +147,50 @@ function fmtComma(num: number, decimals = 1): string {
   return fixed.replace(/\.0+$/, '').replace('.', ',');
 }
 
-export const INTERIOR_FURNITURE: Record<'kitchen' | 'cottage', FurnitureItemSpec[]> = {
+/** Linhas do painel do Quartel: o que o móvel já dá e o que o próximo nível soma. */
+function barracksStatRows(startLevel: number, capacityPerLv: number, powerPerLv: number) {
+  return (level: number): FurnitureStatRow[] => {
+    const gained = Math.max(0, level - startLevel);
+    const next = level < 10;
+    const rows: FurnitureStatRow[] = [];
+    if (capacityPerLv > 0) {
+      rows.push({
+        kind: 'attr',
+        label: 'Vagas no lote',
+        value: `+${gained * capacityPerLv}`,
+        delta: next ? `+${capacityPerLv}` : undefined,
+      });
+    }
+    rows.push({
+      kind: 'prod',
+      label: 'Poder',
+      value: `+${gained * powerPerLv}`,
+      delta: next ? `+${powerPerLv}` : undefined,
+    });
+    return rows;
+  };
+}
+
+/** Linhas do painel do Salão do Trono: o que o móvel já somou e o que o próximo nível dá. */
+function keepStatRows(startLevel: number, gold: number, food: number, power: number) {
+  return (level: number): FurnitureStatRow[] => {
+    const gained = Math.max(0, level - startLevel);
+    const next = level < 10;
+    const row = (kind: FurnitureStatRow['kind'], label: string, per: number): FurnitureStatRow => ({
+      kind,
+      label,
+      value: `+${gained * per}`,
+      delta: next ? `+${per}` : undefined,
+    });
+    const rows: FurnitureStatRow[] = [];
+    if (gold > 0) rows.push(row('cost', 'Ouro/min', gold));
+    if (food > 0) rows.push(row('prod', 'Comida/min', food));
+    rows.push(row('attr', 'Poder', power));
+    return rows;
+  };
+}
+
+export const INTERIOR_FURNITURE: Record<InteriorKind, FurnitureItemSpec[]> = {
   kitchen: [
     {
       id: 'forno',
@@ -328,12 +407,135 @@ export const INTERIOR_FURNITURE: Record<'kitchen' | 'cottage', FurnitureItemSpec
       },
     },
   ],
+  barracks: [
+    {
+      id: 'beliche_tropa',
+      name: 'Beliche da Tropa',
+      description: 'Mais camas para a guarnição: cabem mais soldados em cada lote.',
+      startLevel: 1,
+      maxLevel: 10,
+      baseCostGold: 30,
+      costStepGold: 25,
+      hasWorkerBadge: true,
+      recommended: true,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 0,
+      powerPerLv: 20,
+      capacityPerLv: 3,
+      buildStatRows: barracksStatRows(1, 3, 20),
+    },
+    {
+      id: 'suporte_armas',
+      name: 'Suporte de Armas',
+      description: 'Lâminas e escudos em ordem aumentam o poder do reino.',
+      startLevel: 1,
+      maxLevel: 10,
+      baseCostGold: 30,
+      costStepGold: 25,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 0,
+      powerPerLv: 60,
+      buildStatRows: barracksStatRows(1, 0, 60),
+    },
+    {
+      id: 'boneco',
+      name: 'Boneco de Treino',
+      description: 'Treino diário deixa a guarnição mais forte.',
+      startLevel: 0,
+      maxLevel: 10,
+      baseCostGold: 25,
+      costStepGold: 20,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 0,
+      powerPerLv: 45,
+      buildStatRows: barracksStatRows(0, 0, 45),
+    },
+    {
+      id: 'mesa_comando',
+      name: 'Mesa de Comando',
+      description: 'Com o mapa na mesa, cada lote sai mais organizado e maior.',
+      startLevel: 0,
+      maxLevel: 10,
+      baseCostGold: 40,
+      costStepGold: 30,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 0,
+      powerPerLv: 15,
+      capacityPerLv: 2,
+      buildStatRows: barracksStatRows(0, 2, 15),
+    },
+  ],
+  keep: [
+    {
+      id: 'trono',
+      name: 'Trono Real',
+      description: 'Um trono à altura do reino impõe respeito e aumenta o poder.',
+      startLevel: 1,
+      maxLevel: 10,
+      baseCostGold: 40,
+      costStepGold: 35,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 0,
+      powerPerLv: 80,
+      buildStatRows: keepStatRows(1, 0, 0, 80),
+    },
+    {
+      id: 'mesa_guerra',
+      name: 'Mesa de Guerra',
+      description: 'Com o mapa aberto, o conselho cuida melhor das rotas e da defesa.',
+      startLevel: 1,
+      maxLevel: 10,
+      baseCostGold: 35,
+      costStepGold: 30,
+      goldPerMinPerLv: 2,
+      foodPerMinPerLv: 0,
+      powerPerLv: 40,
+      buildStatRows: keepStatRows(1, 2, 0, 40),
+    },
+    {
+      id: 'cofre',
+      name: 'Cofre Real',
+      description: 'Guarda os impostos com segurança e faz o ouro render mais.',
+      startLevel: 0,
+      maxLevel: 10,
+      baseCostGold: 50,
+      costStepGold: 40,
+      hasWorkerBadge: true,
+      recommended: true,
+      goldPerMinPerLv: 6,
+      foodPerMinPerLv: 0,
+      powerPerLv: 20,
+      buildStatRows: keepStatRows(0, 6, 0, 20),
+    },
+    {
+      id: 'banquete',
+      name: 'Mesa de Banquete',
+      description: 'Banquetes organizados aproveitam melhor a comida do reino.',
+      startLevel: 0,
+      maxLevel: 10,
+      baseCostGold: 35,
+      costStepGold: 30,
+      goldPerMinPerLv: 0,
+      foodPerMinPerLv: 5,
+      powerPerLv: 20,
+      buildStatRows: keepStatRows(0, 0, 5, 20),
+    },
+  ],
 };
 
 export function getInteriorItems(kind: BuildingKind): FurnitureItemSpec[] {
-  if (kind === 'kitchen') return INTERIOR_FURNITURE.kitchen;
-  if (kind === 'cottage') return INTERIOR_FURNITURE.cottage;
-  return [];
+  return hasCutawayInterior(kind) ? INTERIOR_FURNITURE[kind] : [];
+}
+
+/** Vagas a mais por lote de treino dadas pelos móveis do Quartel. */
+export function getFurnitureCapacityBonus(
+  rt?: Pick<PlotRuntimeState, 'furnitureLevels'>
+): number {
+  const levels = getEffectiveFurnitureLevels('barracks', rt);
+  return INTERIOR_FURNITURE.barracks.reduce(
+    (total, item) => total + (levels[item.id] - item.startLevel) * (item.capacityPerLv ?? 0),
+    0
+  );
 }
 
 export function getEffectiveFurnitureLevels(
@@ -410,6 +612,42 @@ export function getInteriorResidents(plotId: string, kind: BuildingKind): Interi
         role: 'Artesã',
         station: 'Mesa Comunitária',
         status: 'Organizando suprimentos',
+      },
+    ];
+  }
+  if (kind === 'barracks') {
+    return [
+      {
+        id: `${plotId}-instrutor`,
+        name: 'Sargento Nunes',
+        role: 'Instrutor',
+        station: 'Boneco de Treino',
+        status: 'Treinando recrutas',
+      },
+      {
+        id: `${plotId}-armeira`,
+        name: 'Iara',
+        role: 'Armeira',
+        station: 'Suporte de Armas',
+        status: 'Afiando as lâminas',
+      },
+    ];
+  }
+  if (kind === 'keep') {
+    return [
+      {
+        id: `${plotId}-conselheira`,
+        name: 'Helena',
+        role: 'Conselheira',
+        station: 'Mesa de Guerra',
+        status: 'Planejando a defesa',
+      },
+      {
+        id: `${plotId}-tesoureiro`,
+        name: 'Otávio',
+        role: 'Tesoureiro',
+        station: 'Cofre Real',
+        status: 'Contando os impostos',
       },
     ];
   }

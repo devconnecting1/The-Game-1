@@ -14,6 +14,7 @@ import {
   getInteriorResidents,
   getKeepOverviewStats,
   hasCutawayInterior,
+  type InteriorKind,
   type FurnitureStatRow,
 } from '../game/buildingInteriors';
 import {
@@ -151,6 +152,11 @@ interface PlotModalProps {
   onBuildResource: (plotId: string, resourceKind: ResourceBuildingKind) => void;
   onBuildOrUpgrade: (plotId: string) => void;
   onUpgradeFurniture?: (plotId: string, furnitureId: string) => void;
+  /** Quartel: abre a janela de tropas a partir do painel do interior. */
+  onOpenBarracks?: (tab: 'detalhes' | 'treinar') => void;
+  /** Castelo: `true` mostra a janela (status e evoluir) em vez do Salão do Trono. */
+  keepWindowOpen?: boolean;
+  onKeepWindow?: (open: boolean) => void;
   onCancelConstruction?: (plotId: string) => void;
   onSellPlot: (plotId: string) => void;
   onGoToKeep: () => void;
@@ -187,6 +193,9 @@ export const PlotModal: React.FC<PlotModalProps> = ({
   onBuildResource,
   onBuildOrUpgrade,
   onUpgradeFurniture,
+  onOpenBarracks,
+  keepWindowOpen,
+  onKeepWindow,
   onCancelConstruction,
   onSellPlot,
   onGoToKeep,
@@ -230,6 +239,16 @@ export const PlotModal: React.FC<PlotModalProps> = ({
   useEffect(() => {
     if (!onPreviewPlacementChange) return;
     if (isLockedTerreno || rt.construction) {
+      onPreviewPlacementChange(null);
+      return;
+    }
+    // Com o interior aberto não há prévia por cima: ela taparia os móveis
+    const showingHall =
+      hasCutawayInterior(def.kind) &&
+      rt.level > 0 &&
+      showOuterUpgradePlotId !== def.id &&
+      !(def.kind === 'keep' && keepWindowOpen);
+    if (showingHall) {
       onPreviewPlacementChange(null);
       return;
     }
@@ -285,6 +304,8 @@ export const PlotModal: React.FC<PlotModalProps> = ({
     rt.towerType,
     selectedResource,
     selectedTower,
+    showOuterUpgradePlotId,
+    keepWindowOpen,
   ]);
 
   useEffect(() => {
@@ -681,7 +702,8 @@ export const PlotModal: React.FC<PlotModalProps> = ({
     hasCutawayInterior(def.kind) &&
     rt.level > 0 &&
     !rt.construction &&
-    showOuterUpgradePlotId !== def.id;
+    showOuterUpgradePlotId !== def.id &&
+    !(def.kind === 'keep' && keepWindowOpen);
 
   if (isBuiltInterior) {
     const items = getInteriorItems(def.kind);
@@ -725,7 +747,14 @@ export const PlotModal: React.FC<PlotModalProps> = ({
               <button
                 type="button"
                 data-testid="interior-outer-upgrade-btn"
-                onClick={() => setShowOuterUpgradePlotId(def.id)}
+                onClick={() => {
+                  if (def.kind === 'barracks') {
+                    onOpenBarracks?.('detalhes');
+                    return;
+                  }
+                  if (def.kind === 'keep') onKeepWindow?.(true);
+                  setShowOuterUpgradePlotId(def.id);
+                }}
                 title="Evoluir prédio"
                 aria-label="Evoluir prédio"
                 className="w-[22px] h-[22px] shrink-0 rounded-full bg-[#92623a] hover:bg-[#7b502d] border border-[#4c3018] text-white flex items-center justify-center cursor-pointer transition-colors"
@@ -734,6 +763,26 @@ export const PlotModal: React.FC<PlotModalProps> = ({
               </button>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {def.kind === 'barracks' && (
+                <button
+                  type="button"
+                  data-testid="interior-train-btn"
+                  onClick={() => onOpenBarracks?.('treinar')}
+                  className="h-[26px] px-3 rounded-[7px] bg-[#8d9c48] hover:bg-[#7b893d] border-[2px] border-[#4f5827] text-white text-[12px] font-black cursor-pointer transition-colors"
+                >
+                  Treinar
+                </button>
+              )}
+              {def.kind === 'keep' && (
+                <button
+                  type="button"
+                  data-testid="interior-keep-overview-btn"
+                  onClick={() => onKeepWindow?.(true)}
+                  className="h-[26px] px-2.5 rounded-[7px] bg-[#8d9c48] hover:bg-[#7b893d] border-[2px] border-[#4f5827] text-white text-[12px] font-black cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  Visão Geral
+                </button>
+              )}
               <div
                 data-testid="interior-progress-bar"
                 className="relative w-[108px] h-[18px] rounded-[4px] bg-[#665b48] border border-[#3d3428] overflow-hidden"
@@ -763,7 +812,7 @@ export const PlotModal: React.FC<PlotModalProps> = ({
               <div className="flex items-center gap-3">
                 <div className="w-[68px] h-[68px] shrink-0 rounded-[8px] bg-[#e2d8c3] border-[1.5px] border-[#b7a98c] p-1 flex items-center justify-center">
                   <FurniturePreviewThumb
-                    kind={def.kind as 'kitchen' | 'cottage'}
+                    kind={def.kind as InteriorKind}
                     level={rt.level}
                     furnId={activeItem.id}
                     alt={activeItem.name}
@@ -868,7 +917,7 @@ export const PlotModal: React.FC<PlotModalProps> = ({
                       )}
                       <div className={lv === 0 ? 'w-full h-full opacity-55 grayscale-[35%]' : 'w-full h-full'}>
                         <FurniturePreviewThumb
-                          kind={def.kind as 'kitchen' | 'cottage'}
+                          kind={def.kind as InteriorKind}
                           level={rt.level}
                           furnId={item.id}
                           alt={item.name}
@@ -978,6 +1027,14 @@ export const PlotModal: React.FC<PlotModalProps> = ({
               Centro da Vila Nv. {rt.level}
             </h2>
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="keep-overview-interior-btn"
+                onClick={() => onKeepWindow?.(false)}
+                className="h-[30px] px-3 rounded-[7px] bg-[#8d9c48] hover:bg-[#7b893d] border-[2px] border-[#4f5827] text-white text-[12px] font-black cursor-pointer transition-colors"
+              >
+                Interior
+              </button>
               {rt.level < def.maxLevel && (
                 <button
                   type="button"
@@ -1100,7 +1157,7 @@ export const PlotModal: React.FC<PlotModalProps> = ({
   const showEvolutionPair = !isUnbuilt && !isMax && nextTier > tier;
   const canBackToOverview =
     showOuterUpgradePlotId === def.id &&
-    (hasCutawayInterior(def.kind) || def.kind === 'keep') &&
+    hasCutawayInterior(def.kind) &&
     rt.level > 0;
 
   return (

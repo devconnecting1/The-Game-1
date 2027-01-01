@@ -1565,7 +1565,9 @@ export function buildWorldMap(): WorldMap {
   BOT_BASES.forEach(([name, level], i) => {
     const id = `bot-${i + 1}`;
     const [x, z] = layout[id];
-    places.push({ id, kind: 'bot', name, level, x, z, yaw: 0 });
+    // Cada base olha um pouco para um lado, sem virar as costas para a câmera
+    const yaw = (i % 2 === 0 ? 1 : -1) * (0.22 + hash2(i, 7, 91) * 0.4);
+    places.push({ id, kind: 'bot', name, level, x, z, yaw });
   });
   // A vaga de quem está olhando fica escondida: ali vai o próprio Castelo
   for (let i = 1; i <= WORLD_PLAYERS; i++) {

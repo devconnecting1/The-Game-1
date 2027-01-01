@@ -125,8 +125,18 @@ export function getPlotFocusCamera(
   plotId: string,
   x: number,
   z: number,
-  kind: string
+  kind: string,
+  /** Castelo: `true` enquadra o Salão do Trono aberto; sem ele, o prédio por fora. */
+  interior = false
 ): CameraPreset {
+  if ((plotId === 'centro' || kind === 'keep') && interior) {
+    return {
+      id: 'focus-salao-do-trono',
+      label: 'Salão do Trono',
+      position: [x - 2, 40, z + 27],
+      target: [x, 2, z + 5],
+    };
+  }
   if (plotId === 'centro' || kind === 'keep') {
     return {
       id: 'focus-centro',
@@ -135,14 +145,37 @@ export function getPlotFocusCamera(
       target: [0, 8, -2],
     };
   }
-  if (kind === 'kitchen' || kind === 'cottage') {
-    const isBehindCastle = z < -10 && Math.abs(x) < 28;
-    const flank = isBehindCastle ? (x >= 0 ? 1 : -1) * 14 : -9;
+  if (kind === 'barracks') {
+    // O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta do interior.
+    // Ela acompanha o giro do prédio, para olhar sempre pela frente aberta.
+    const yaw = PLOT_DEFINITIONS.find((d) => d.id === plotId)?.yaw ?? 0;
+    const turned = (dx: number, y: number, dz: number): [number, number, number] => [
+      x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
+      y,
+      z - dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    ];
     return {
       id: `focus-${plotId}`,
       label: plotId,
-      position: [x + flank, isBehindCastle ? 38 : 30, z + 24],
-      target: [x, 1.5, z + 5.5],
+      position: turned(-3, 36, 23),
+      target: turned(0, 1.5, 3),
+    };
+  }
+  if (kind === 'kitchen' || kind === 'cottage') {
+    const isBehindCastle = z < -10 && Math.abs(x) < 28;
+    const flank = isBehindCastle ? (x >= 0 ? 1 : -1) * 14 : -9;
+    // A câmera gira junto com a casa, para continuar olhando para a frente aberta dela
+    const yaw = PLOT_DEFINITIONS.find((d) => d.id === plotId)?.yaw ?? 0;
+    const turned = (dx: number, y: number, dz: number): [number, number, number] => [
+      x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
+      y,
+      z - dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    ];
+    return {
+      id: `focus-${plotId}`,
+      label: plotId,
+      position: turned(flank, isBehindCastle ? 38 : 30, 24),
+      target: turned(0, 1.5, 5.5),
     };
   }
   if (kind === 'tower') {
