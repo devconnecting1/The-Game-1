@@ -1,9 +1,10 @@
 /**
  * Nuvens do Mapa do Mundo no Roblox. As folhas saem das mesmas funções da web (`clouds.ts`),
- * escritas como tabelas no Luau; só o movimento é repetido aqui à mão (`worldCloudAt`).
+ * escritas como tabelas no Luau; o movimento (`worldCloudAt`) e o lugar dos bancos da borda
+ * (`borderBankAt`) são repetidos aqui à mão.
  */
 import {
-  borderCloudSprites,
+  borderBankSprites,
   BORDER_CLOUDS,
   CLOUD_SHADOW,
   CLOUD_SHADOW_ALPHA,
@@ -23,9 +24,10 @@ const color = (c: RGB) => `Color3.fromRGB(${c.map((v) => Math.round(v * 255)).jo
 const row = (s: CloudSprite, x: number, y: number, z: number) =>
   `{${[x, y, z, s.w, s.d, s.yaw, s.alpha].map(n).join(',')},${color(s.color)}}`;
 
-/** Bloco `Nuvens` do LocalScript do Mundo. Usa `ORIGIN`, já declarado no script. */
-export function buildWorldCloudsLuau(mistStart: number): string {
-  const border = borderCloudSprites(mistStart).map((s) => `\t${row(s, s.x, s.y, s.z)},`);
+/** Bloco `Nuvens` do LocalScript do Mundo. Usa `ORIGIN` e `DATA`, já declarados no script. */
+export function buildWorldCloudsLuau(): string {
+  const bank = borderBankSprites().map((s) => `\t${row(s, s.dx, s.dy, s.dz)},`);
+  const b = BORDER_CLOUDS;
   const drifting = Array.from({ length: WORLD_CLOUDS.count }, (_, i) => {
     const puffs = cumulusSprites(i + 11, WORLD_CLOUDS.width, WORLD_CLOUDS.depth);
     const [bx, bz] = worldCloudBase(i);
@@ -37,13 +39,15 @@ export function buildWorldCloudsLuau(mistStart: number): string {
 local Nuvens = {}
 do
 local TEXTURA = "${ROBLOX_CLOUD_TEXTURE}"
-local BORDA = {
-${border.join('\n')}
+local BANCO = {
+${bank.join('\n')}
 }
 local SOLTAS = {
 ${drifting.join('\n')}
 }
-local bordas, soltas = {}, {}
+local bancos, livres, soltas = {}, {}, {}
+local pastaBorda = nil
+local corDaBorda = Color3.new(1, 1, 1)
 local ultimoAjuste = 0
 
 local function folha(parent, f, posicao, opacidade)
@@ -68,11 +72,82 @@ local function folha(parent, f, posicao, opacidade)
 	return part, texture
 end
 
-function Nuvens.build(parent)
-	for _, f in ipairs(BORDA) do
-		local _, texture = folha(parent, f, ORIGIN + Vector3.new(f[1], f[2], f[3]), ${BORDER_CLOUDS.opacity})
-		table.insert(bordas, { texture = texture, color = f[8] })
+local function vezes(a, b)
+	return Color3.new(a.R * b.R, a.G * b.G, a.B * b.B)
+end
+
+local function sorteio(k, n)
+	local v = math.sin(k * 12.9898 + n * 78.233) * 43758.5453
+	return v - math.floor(v)
+end
+
+-- Põe as folhas de um banco (novo ou reaproveitado) no lugar dele, como borderBankAt
+local function montarBanco(i, lado, borda, vaos)
+	local k = i * 4 + lado
+	local ao = -borda + (2 * borda * i) / vaos
+	local e = borda + (sorteio(k, 1) - 0.5) * ${b.jitter} + (i % 2) * ${b.stagger}
+	local virado = lado > 2
+	local bx = virado and (lado == 3 and -e or e) or ao
+	local bz = virado and ao or (lado == 1 and -e or e)
+	local by = ${b.height} + sorteio(k, 2) * ${b.heightJitter}
+	local escala = 0.7 + sorteio(k, 3) * 0.75
+	local banco = table.remove(livres) or {}
+	for n, f in ipairs(BANCO) do
+		local medidas = { f[1], f[2], f[3], f[4] * escala, f[5] * escala, f[6] + (virado and math.pi / 2 or 0), f[7], f[8] }
+		local posicao = ORIGIN + Vector3.new(
+			bx + (virado and f[3] or f[1]) * escala, by + f[2], bz + (virado and f[1] or f[3]) * escala)
+		local peca = banco[n]
+		if peca then
+			peca.part.Size = Vector3.new(medidas[4], 0.2, medidas[5])
+			peca.part.CFrame = CFrame.new(posicao) * CFrame.Angles(0, medidas[6], 0)
+			peca.texture.StudsPerTileU = medidas[4]
+			peca.texture.StudsPerTileV = medidas[5]
+			peca.part.Parent = pastaBorda
+		else
+			local part, texture = folha(pastaBorda, medidas, posicao, ${b.opacity})
+			peca = { part = part, texture = texture }
+			banco[n] = peca
+		end
+		peca.color = f[8]
+		peca.texture.Color3 = vezes(f[8], corDaBorda)
 	end
+	return banco
+end
+
+-- Só existem os bancos perto de onde a câmera olha; os que ficam longe são reaproveitados
+local function bancosPerto(x, z)
+	local borda = DATA.mistStart + ${b.out}
+	local vaos = math.floor(2 * borda / ${b.spacing})
+	local passo = 2 * borda / vaos
+	local quero = {}
+	for lado = 1, 4 do
+		local longe = lado == 1 and math.abs(z + borda) or lado == 2 and math.abs(z - borda)
+			or lado == 3 and math.abs(x + borda) or math.abs(x - borda)
+		if longe < 700 then
+			local ao = lado <= 2 and x or z
+			for i = math.max(0, math.floor((ao - 700 + borda) / passo)), math.min(vaos, math.ceil((ao + 700 + borda) / passo)) do
+				quero[i * 4 + lado] = { i, lado }
+			end
+		end
+	end
+	for chave, banco in pairs(bancos) do
+		if not quero[chave] then
+			for _, peca in ipairs(banco) do
+				peca.part.Parent = nil
+			end
+			table.insert(livres, banco)
+			bancos[chave] = nil
+		end
+	end
+	for chave, onde in pairs(quero) do
+		if not bancos[chave] then
+			bancos[chave] = montarBanco(onde[1], onde[2], borda, vaos)
+		end
+	end
+end
+
+function Nuvens.build(parent)
+	pastaBorda = parent
 	local toque = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	local quantas = toque and ${WORLD_CLOUDS_TOUCH} or #SOLTAS
 	for i = 1, quantas do
@@ -108,18 +183,15 @@ local function corDaHora()
 	return Color3.fromRGB(248, 251, 255)
 end
 
-local function vezes(a, b)
-	return Color3.new(a.R * b.R, a.G * b.G, a.B * b.B)
-end
-
 -- Os bancos da borda seguem a cor da névoa e a da hora
-local corDaBorda = nil
 function Nuvens.paintBorder(nevoa)
 	local cor = nevoa:Lerp(corDaHora(), 0.5)
 	if cor == corDaBorda then return end
 	corDaBorda = cor
-	for _, b in ipairs(bordas) do
-		b.texture.Color3 = vezes(b.color, cor)
+	for _, banco in pairs(bancos) do
+		for _, peca in ipairs(banco) do
+			peca.texture.Color3 = vezes(peca.color, cor)
+		end
 	end
 end
 
@@ -128,7 +200,10 @@ end
 function Nuvens.update(x, z, dist)
 	local agora = Workspace:GetServerTimeNow()
 	local ajustar = os.clock() - ultimoAjuste > 0.15
-	if ajustar then ultimoAjuste = os.clock() end
+	if ajustar then
+		ultimoAjuste = os.clock()
+		bancosPerto(x, z)
+	end
 	local tom = ajustar and corDaHora() or nil
 	local esquerda = x - ${c.windowX} / 2
 	local topo = z + (${c.offsetZ}) - ${c.windowZ} / 2

@@ -174,32 +174,43 @@ export function borderBankSprites(): CloudSprite[] {
   return fromLayout(BORDER_BANK, 5, BORDER_CLOUDS.width, BORDER_CLOUDS.depth);
 }
 
-/** Folhas em coordenadas do mundo, ao redor do quadrado que começa em `mistStart`. */
-export function borderCloudSprites(mistStart: number): Array<CloudSprite & { x: number; y: number; z: number }> {
+/** Quantos vãos entre bancos cada lado tem. */
+export const borderBankCount = (mistStart: number): number =>
+  Math.floor((2 * (mistStart + BORDER_CLOUDS.out)) / BORDER_CLOUDS.spacing);
+
+/** Banco `i` do lado 1..4 (norte, sul, oeste, leste). O Luau repete esta conta. */
+export function borderBankAt(i: number, side: number, mistStart: number) {
   const c = BORDER_CLOUDS;
   const edge = mistStart + c.out;
-  const count = Math.floor((2 * edge) / c.spacing);
+  const along = -edge + (2 * edge * i) / borderBankCount(mistStart);
+  const k = i * 4 + side;
+  const e = edge + (cloudRandom(k, 1) - 0.5) * c.jitter + (i % 2) * c.stagger;
+  const turned = side > 2;
+  return {
+    x: turned ? (side === 3 ? -e : e) : along,
+    y: c.height + cloudRandom(k, 2) * c.heightJitter,
+    z: turned ? along : side === 1 ? -e : e,
+    scale: 0.7 + cloudRandom(k, 3) * 0.75,
+    turned,
+  };
+}
+
+/** Folhas em coordenadas do mundo, ao redor do quadrado que começa em `mistStart`. */
+export function borderCloudSprites(mistStart: number): Array<CloudSprite & { x: number; y: number; z: number }> {
   const bank = borderBankSprites();
   const out: Array<CloudSprite & { x: number; y: number; z: number }> = [];
-  for (let i = 0; i <= count; i++) {
-    const along = -edge + (2 * edge * i) / count;
+  for (let i = 0; i <= borderBankCount(mistStart); i++) {
     for (let side = 1; side <= 4; side++) {
-      const k = i * 4 + side;
-      const e = edge + (cloudRandom(k, 1) - 0.5) * c.jitter + (i % 2) * c.stagger;
-      const y = c.height + cloudRandom(k, 2) * c.heightJitter;
-      const scale = 0.7 + cloudRandom(k, 3) * 0.75;
-      const turned = side > 2;
-      const bx = turned ? (side === 3 ? -e : e) : along;
-      const bz = turned ? along : side === 1 ? -e : e;
+      const at = borderBankAt(i, side, mistStart);
       for (const s of bank) {
         out.push({
           ...s,
-          x: bx + (turned ? s.dz : s.dx) * scale,
-          y: y + s.dy,
-          z: bz + (turned ? s.dx : s.dz) * scale,
-          w: s.w * scale,
-          d: s.d * scale,
-          yaw: turned ? s.yaw + Math.PI / 2 : s.yaw,
+          x: at.x + (at.turned ? s.dz : s.dx) * at.scale,
+          y: at.y + s.dy,
+          z: at.z + (at.turned ? s.dx : s.dz) * at.scale,
+          w: s.w * at.scale,
+          d: s.d * at.scale,
+          yaw: at.turned ? s.yaw + Math.PI / 2 : s.yaw,
         });
       }
     }
