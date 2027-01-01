@@ -1248,19 +1248,14 @@ border(castleCard)
 local Cartao = {}
 local cCoords, cAvatarBtn, cLikeBtn, cFavBtn, cShareBtn, cCloseBtn, cName, cSub, cBtnA, cBtnB, cBtnC
 do
-local scroll = Instance.new("ScrollingFrame")
-scroll.Size = UDim2.fromScale(1, 1)
-scroll.BackgroundTransparency = 1
-scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 3
-scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-scroll.CanvasSize = UDim2.new()
-scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scroll.Parent = castleCard
-corner(scroll, 12)
+local body = Instance.new("Frame")
+body.Size = UDim2.fromScale(1, 1)
+body.BackgroundTransparency = 1
+body.BorderSizePixel = 0
+body.Parent = castleCard
 local list = Instance.new("UIListLayout")
 list.SortOrder = Enum.SortOrder.LayoutOrder
-list.Parent = scroll
+list.Parent = body
 
 local function section(order, height)
 	local f = Instance.new("Frame")
@@ -1268,7 +1263,7 @@ local function section(order, height)
 	f.Size = UDim2.new(1, 0, 0, height)
 	f.BackgroundTransparency = 1
 	f.BorderSizePixel = 0
-	f.Parent = scroll
+	f.Parent = body
 	return f
 end
 
@@ -1470,11 +1465,15 @@ cShareBtn.TextSize = 10
 cCloseBtn = makeStyledBtn(castleCard, "X", UDim2.new(1, -34, 0, -11), UDim2.fromOffset(28, 28), CREAM, ESPRESSO, ESPRESSO)
 cFavBtn.ZIndex, cShareBtn.ZIndex, cCloseBtn.ZIndex = 3, 3, 3
 
--- O cartão cresce com o conteúdo e, em tela baixa, rola por dentro
+-- O cartão cresce com o conteúdo e, em tela baixa, encolhe inteiro para caber
+local scale = Instance.new("UIScale")
+scale.Parent = castleCard
 local function fit()
-	local room = gui.AbsoluteSize.Y - 28
-	local want = list.AbsoluteContentSize.Y
-	castleCard.Size = UDim2.fromOffset(304, room > 120 and math.min(want, room) or want)
+	local want = list.AbsoluteContentSize.Y / scale.Scale
+	if want <= 0 then return end
+	castleCard.Size = UDim2.fromOffset(304, want)
+	local room = gui.AbsoluteSize.Y - 32
+	scale.Scale = room > 120 and math.min(1, room / want) or 1
 end
 list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -1779,6 +1778,75 @@ local function ownRecs()
 		add("info", T.allianceTitle, T.allianceDetail)
 	end
 	return recs
+end
+
+local function makeGearCard(parent, pos, slot)
+	local gc = GEAR_COLORS[slot.tier] or GEAR_COLORS[1]
+	local gemC = GEM_COLORS[slot.accent] or GEM_COLORS.azul
+	local wrap = Instance.new("Frame")
+	wrap.Position = pos
+	wrap.Size = UDim2.fromOffset(78, 68)
+	wrap.BackgroundTransparency = 1
+	wrap.Parent = parent
+
+	local cardF = Instance.new("Frame")
+	cardF.Size = UDim2.fromOffset(78, 54)
+	cardF.BackgroundColor3 = gc.bg
+	cardF.BorderSizePixel = 0
+	cardF.Parent = wrap
+	corner(cardF, 8)
+	local st = Instance.new("UIStroke")
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Color = gc.brd
+	st.Thickness = 2
+	st.Parent = cardF
+
+	local tLbl = Instance.new("TextLabel")
+	tLbl.BackgroundTransparency = 1
+	tLbl.Position = UDim2.fromOffset(5, 3)
+	tLbl.Size = UDim2.fromOffset(26, 12)
+	tLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tLbl.TextColor3 = gc.txt
+	tLbl.Font = Enum.Font.GothamBlack
+	tLbl.TextSize = 9
+	tLbl.Text = "T" .. tostring(slot.tier)
+	tLbl.Parent = cardF
+
+	local starLbl = Instance.new("TextLabel")
+	starLbl.BackgroundTransparency = 1
+	starLbl.Position = UDim2.new(1, -34, 0, 2)
+	starLbl.Size = UDim2.fromOffset(30, 12)
+	starLbl.TextXAlignment = Enum.TextXAlignment.Right
+	starLbl.TextColor3 = Color3.fromRGB(168, 108, 0)
+	starLbl.Font = Enum.Font.GothamBlack
+	starLbl.TextSize = 9
+	starLbl.Text = string.rep("★", math.min(3, slot.stars or 1))
+	starLbl.Parent = cardF
+
+	local nLbl = Instance.new("TextLabel")
+	nLbl.BackgroundTransparency = 1
+	nLbl.Position = UDim2.fromOffset(2, 22)
+	nLbl.Size = UDim2.new(1, -4, 0, 24)
+	nLbl.TextColor3 = gc.txt
+	nLbl.Font = Enum.Font.GothamBlack
+	nLbl.TextSize = 11
+	nLbl.Text = slot.label
+	nLbl.Parent = cardF
+
+	for i = 1, 3 do
+		local g = Instance.new("Frame")
+		g.Size = UDim2.fromOffset(10, 8)
+		g.Position = UDim2.fromOffset(20 + (i - 1) * 14, 58)
+		g.BackgroundColor3 = i <= (slot.gems or 0) and gemC or Color3.fromRGB(203, 216, 220)
+		g.BorderSizePixel = 0
+		g.Parent = wrap
+		corner(g, 3)
+		local gst = Instance.new("UIStroke")
+		gst.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		gst.Color = Color3.fromRGB(61, 52, 40)
+		gst.Thickness = 1
+		gst.Parent = g
+	end
 end
 
 local openBonuses, openScoutFor

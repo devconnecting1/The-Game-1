@@ -114,7 +114,7 @@ test('Ataque: só sai com força suficiente, um por vez, e traz o saque', () => 
 });
 
 test('atacar deixa a base inimiga por 24 h; aliado não pode ser atacado', () => {
-  const bot = getWorldMap().places.find((p) => p.id === 'bot-1')!;
+  const bot = places.find((p) => p.id === 'bot-1')!;
   const grown = createInitialKingdomState('starter');
   grown.troops = { archer: 500, shield: 500, knight: 500 };
   const sent = startAttack(grown, bot, 1_000);
