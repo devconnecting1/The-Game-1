@@ -57,7 +57,6 @@ import {
   resolveCastleRelation,
   saveWorldSocialPrefs,
   toggleFavoriteId,
-  type CastleRelation,
 } from '../game/worldCastleIntel';
 import type { KingdomState } from '../game/kingdomState';
 import {
@@ -741,7 +740,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
   const selectedRelation =
     selected?.kind === 'bot'
-      ? resolveCastleRelation(selected, kingdom, social.relations, nowMs)
+      ? resolveCastleRelation(selected, kingdom, nowMs)
       : 'ally';
   const selectedProfile =
     selected?.kind === 'cidade'
@@ -751,7 +750,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         : null;
   const selectedRecs =
     selected?.kind === 'cidade'
-      ? buildOwnCastleRecommendations(kingdom, botPlaces, nowMs, social.relations)
+      ? buildOwnCastleRecommendations(kingdom, botPlaces, nowMs)
       : selected?.kind === 'bot'
         ? buildBotRecommendations(selected, kingdom, nowMs, selectedRelation)
         : [];
@@ -763,20 +762,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
   const isFavorite = selected ? social.favorites.includes(selected.id) : false;
   const isLiked = selected ? Boolean(social.likes[selected.id]) : false;
-
-  const handleChangeRelation = (relation: CastleRelation) => {
-    if (!selected || selected.kind !== 'bot') return;
-    const next = {
-      ...social,
-      relations: { ...social.relations, [selected.id]: relation },
-    };
-    setSocial(next);
-    saveWorldSocialPrefs(next);
-    onNotice(
-      true,
-      `${getBotUsername(selected)}: marcado como ${CASTLE_RELATION_STYLES[relation].label}.`
-    );
-  };
 
   const handleToggleFavorite = () => {
     if (!selected || !selectedProfile) return;
@@ -834,7 +819,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const isBot = place.kind === 'bot';
           const botName = isBot ? getBotUsername(place) : null;
           const rel = isBot
-            ? resolveCastleRelation(place, kingdom, social.relations, nowMs)
+            ? resolveCastleRelation(place, kingdom, nowMs)
             : null;
           const relStyle = rel ? CASTLE_RELATION_STYLES[rel] : null;
           const rgb = ([r, g, b]: [number, number, number]) => `rgb(${r}, ${g}, ${b})`;
@@ -940,7 +925,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           onOpenVisuals={() => setActiveModal('visuals')}
           onReturnToCity={onExit}
           onOpenTroops={onOpenTroops}
-          onChangeRelation={handleChangeRelation}
         />
       )}
 
@@ -1000,6 +984,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         <ScoutReportModal
           report={selectedScout}
           onClose={() => setActiveModal(null)}
+          allied={selectedRelation === 'ally'}
           onAttack={() => onGather(selected)}
           onTrainTroops={() => {
             setActiveModal(null);

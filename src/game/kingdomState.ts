@@ -560,6 +560,8 @@ export interface KingdomState {
   marches?: GatherMarch[];
   /** Lugares já coletados e até quando descansam (ms). */
   restingNodes?: Record<string, number>;
+  /** Quem você atacou: id da base -> até quando continua inimigo (ms). */
+  rivals?: Record<string, number>;
   lastLog: string;
 }
 
@@ -1926,7 +1928,7 @@ export function deserializeKingdomSave(raw: unknown): SerializedKingdomSave | nu
       },
       plots,
       alliance,
-      ...sanitizeGathering(s.marches, s.restingNodes),
+      ...sanitizeGathering(s.marches, s.restingNodes, s.rivals),
       maxBuilders:
         typeof s.maxBuilders === 'number' && Number.isFinite(s.maxBuilders)
           ? Math.max(1, Math.floor(s.maxBuilders))
