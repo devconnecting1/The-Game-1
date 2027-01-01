@@ -42,7 +42,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `kingdomBuildingsSpec.ts`               | `KingshotPrefabs` (obras e muralha)    | `kingshotPrefabs.ts` |
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
 | `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
-| `worldMapSpec.ts`                       | `KingshotMundoDados` e `KingshotMundoCenario` (Mapa do Mundo) | `worldLuau.ts` |
+| `worldMapSpec.ts`                       | `KingshotMundoDados`, `…Cenario1…` e `…Chao1…` (Mundo) | `worldLuau.ts` |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | `CUTAWAY_PART_PREFIXES` e `OPTIONAL_FURNITURE_PARTS` (`buildingInteriors.ts`) | O que some quando o prédio abre | `kingshotLuau.ts` |
@@ -53,8 +53,11 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 Visual (pedido do dono):
 
 - Árvores são só pinheiros facetados (`pineTrees.ts`): quatro formatos e três tons. Plantas,
-  feno, arbustos e manchas de chão são blocos. Não usar árvore redonda, amarela nem formas
-  circulares na vegetação, nas roças e no chão.
+  feno e arbustos são blocos. Não usar árvore redonda, amarela nem formas circulares na
+  vegetação e nas roças.
+- As manchas do chão são **círculos** (o dono pediu para manter): verde escuro sob as matas,
+  oliva em volta das roças e garimpos. Na Base as das matas são fixas (`WOOD_PATCHES`). No
+  Roblox, o gramado do Mundo é compensado no cliente (`worldLuau.ts`) para ficar como na web.
 - Contorno de desenho em tudo que tem altura; chão, estradas e o capim miúdo ficam sem. No
   Roblox, peça nova da vila com altura precisa entrar em `isScenery` (`rbxlxBuilder.ts`); no
   Mundo, detalhe miúdo entra em `WORLD_MIUDEZAS`.
@@ -62,8 +65,10 @@ Visual (pedido do dono):
   trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
 - Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
-- O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
-  caracteres por script.
+- O cenário e as manchas do chão do Mundo vão em módulos numerados, por causa do limite de
+  200 mil caracteres por script.
+- O Mundo tem 4800 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
+  câmera. Os ids dos lugares já salvos não podem mudar: lugar novo entra depois dos antigos.
 - Interiores: Cozinha, Abrigo e Quartel abrem ao tocar (sem telhado) e têm quatro móveis cada.
   No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
   **Treinar** do painel, e a aba **Interior** volta. Peça nova do Quartel que fica do 2º andar
@@ -112,9 +117,24 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
 - Visual: a web usa material de desenho e um casco escuro como contorno; o Roblox usa
   `Highlight` e não aceita shader próprio. A aparência nunca fica idêntica.
 - Cores de dia e noite: os horários são os mesmos, mas cada lado tem os seus valores de luz.
+- Bases dos jogadores no Mundo e ataque entre jogadores só existem no Roblox. Quem está no
+  servidor ocupa o lugar de um Bot (`SPOTS` em `gatherLuau.ts`, guardado no salvamento); o
+  cliente troca os dados do lugar em `Vizinho` (`worldLuau.ts`). O servidor decide a batalha:
+  leva 10% (no máximo o saque do Bot do mesmo nível), protege por 8 h quem foi saqueado, não
+  deixa atacar Castelo abaixo do Nv 5 nem aliado. Os números estão em `BOT_RULES`.
 - A visita de demonstração (`webVisitDemo.ts`) é só da web.
 - Ranking e visita entre jogadores de verdade só existem no Roblox (DataStore); na web são
   demonstração.
+
+### Relação entre reinos
+
+Ninguém escolhe a relação: ela sai sozinha, nesta ordem. Mesma aliança é **aliado** (azul) e
+não dá para atacar; atacar deixa **inimigo** (vermelho) até 24 h depois da batalha
+(`BOT_RULES.rivalSeconds`); amigo do Roblox é **amarelo**; o resto é **neutro**. A regra está em
+`resolveCastleRelation` (web) e copiada à mão em `liveRelationOf` (`worldLuau.ts`); o servidor
+confere a aliança e guarda o prazo em `gatherLuau.ts`. Na web não há amigos do Roblox:
+`WEB_DEMO_FRIEND_ID` faz esse papel. Os textos das recomendações do cartão vêm de
+`CASTLE_REC_TEXT` nos dois lados; o desenho do cartão é escrito à parte.
 
 ## Onde a web e o Roblox divergem hoje
 

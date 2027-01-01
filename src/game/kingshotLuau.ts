@@ -1595,6 +1595,7 @@ local function sendAllianceState(player)
 		end
 	end
 	player:SetAttribute("AliancaTag", snapshot and snapshot.tag or "")
+	player:SetAttribute("AliancaNome", snapshot and snapshot.name or "")
 	player:SetAttribute("AliancaBonus", snapshot and snapshot.level * 5 or 0)
 	AllianceStateRE:FireClient(player, snapshot, buildAllianceDirectory())
 end
@@ -7931,7 +7932,8 @@ remotes.VisitKingdomData.OnClientEvent:Connect(function(res)
 	end
 	-- Base de bot só vem de um pedido feito no Mundo: resposta atrasada é ignorada
 	if deBot and not viagem then return end
-	if not deBot and res and res.ok then viagem = nil end
+	local doMundo = viagem and res and res.snapshot and viagem.userId == res.snapshot.userId
+	if not deBot and res and res.ok and not doMundo then viagem = nil end
 	if not res or not res.ok or not res.snapshot then
 		if viagem then
 			viagem.falhou()

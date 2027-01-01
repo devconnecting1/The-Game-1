@@ -10,8 +10,8 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
   estradas e o capim miúdo ficam sem. Na web é um casco escuro em volta de cada peça; no
   Roblox é um `Highlight` por construção e um para o cenário (o Roblox mostra até 255).
 - **Árvores e plantas:** só pinheiros facetados, em quatro formatos (de sempre, alto, largo
-  e novo) e três tons de verde (`pineTrees.ts`). Arbustos, feno, repolhos e manchas de chão
-  são blocos; nada redondo na vegetação.
+  e novo) e três tons de verde (`pineTrees.ts`). Arbustos, feno e repolhos são blocos; nada
+  redondo na vegetação. As manchas do chão são círculos.
 - **Luz:** na web, material de desenho com três degraus; no Roblox, só peças lisas, cor
   mais viva e menos névoa (o Roblox não aceita shader próprio).
 - **Vila:** caminhos curvos de terra em dois anéis em volta do castelo.
@@ -43,14 +43,16 @@ cima: arraste para andar, aproxime com pinça ou roda do mouse e toque num lugar
 nome, nível e coordenadas. **Castelo** volta para a vila e **Meu reino** centraliza. Na
 pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado sob eles.
 
-- **Tamanho:** 1600 × 1600 studs, cinco regiões (Campos Gerais, Serra da Pedra Alta, Mata
+- **Tamanho:** 4800 × 4800 studs (o miolo perto do Castelo é o mesmo de antes), cinco regiões (Campos Gerais, Serra da Pedra Alta, Mata
   das Araucárias, Cerrado do Ipê e Chapada Seca), ruínas, roças, garimpos, acampamentos e
   criaturas (anta, queixada, lobo-guará e onça-pintada) com nível.
 - **Dados:** `src/game/worldMapSpec.ts` vale para a web e o Roblox e sempre gera o mesmo
   mapa. A web está em `src/components/WorldViewport.tsx`; o Roblox, em
-  `src/game/worldLuau.ts` (scripts `KingshotMundo`, `KingshotMundoDados` e `KingshotMundoCenario`).
+  `src/game/worldLuau.ts` (scripts `KingshotMundo`, `KingshotMundoDados` e os numerados `KingshotMundoCenario1…` e
+  `KingshotMundoChao1…`, porque um script do Roblox aceita menos de 200 mil caracteres).
+- **Bases Bot:** 24, as 10 perto do Castelo e 14 nas terras novas.
 - **Desempenho:** no Roblox as peças são criadas só no aparelho do jogador, em blocos de
-  128 studs perto da câmera; na web o mapa é desenhado em grupos instanciados.
+  128 studs perto da câmera; na web, em grupos instanciados de 256 studs, montados e soltos conforme a câmera anda.
 - **Seu reino:** cinco versões, uma a cada 5 níveis do Castelo (casa de palha, casarão,
   fortaleza, cidadela e palácio), sem torres nos cantos.
 - **Regiões:** cada uma tem a sua mistura de pinheiros e de detalhes no chão: Campos Gerais
