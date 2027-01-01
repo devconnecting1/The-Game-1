@@ -1331,10 +1331,11 @@ function clearOfSolids(props: PropInstance[], landmarks: PropInstance[], places:
     }
     near.push({ x: instance.x, z: instance.z, r: radius });
   }
-  // A mancha de mata é bem mais larga que uma árvore: confere de mais longe
+  // A mancha de mata é bem mais larga que uma árvore, e a conta a trata como quadrado (os
+  // cantos vão até 44): confere de mais longe
   return props.filter(
     (prop) =>
-      near.isFree(prop.x, prop.z, isGroundPatch(prop.prefab) ? 34 : 16) ||
+      near.isFree(prop.x, prop.z, isGroundPatch(prop.prefab) ? 46 : 16) ||
       !placePrefab(prop).some((part) => fixed.hit(toSolid(part)))
   );
 }
