@@ -70,7 +70,7 @@ test('Coleta: fica no arquivo salvo e dados estragados são descartados', () => 
   const loaded = deserializeKingdomSave(JSON.parse(JSON.stringify(serializeKingdomSave(sent, t0))));
   assert.deepEqual(loaded!.state.marches, sent.marches);
   const dirty = sanitizeGathering([{ placeId: 'x', kind: 'roca' }, null, 3], { a: 'b' });
-  assert.deepEqual(dirty, { marches: [], restingNodes: {} });
+  assert.deepEqual(dirty, { marches: [], restingNodes: {}, rivals: {} });
 });
 
 test('Coleta no Roblox: o servidor entra no arquivo com as mesmas regras', () => {
@@ -111,4 +111,17 @@ test('Ataque: só sai com força suficiente, um por vez, e traz o saque', () => 
     JSON.parse(JSON.stringify(serializeKingdomSave(sent.state, t0)))
   );
   assert.deepEqual(loaded!.state.marches, sent.state.marches);
+});
+
+test('atacar deixa a base inimiga por 24 h; aliado não pode ser atacado', () => {
+  const bot = places.find((p) => p.id === 'bot-1')!;
+  const grown = createInitialKingdomState('starter');
+  grown.troops = { archer: 500, shield: 500, knight: 500 };
+  const sent = startAttack(grown, bot, 1_000);
+  assert.ok(sent.ok);
+  const leaveAt = sent.state.marches![0].leaveAt;
+  assert.equal(sent.state.rivals?.[bot.id], leaveAt + BOT_RULES.rivalSeconds * 1000);
+
+  grown.alliance = { name: 'Bando do Gavião', tag: 'GVN', level: 1, exp: 0, expNeeded: 200, members: 1 };
+  assert.ok(!startAttack(grown, bot, 1_000).ok, 'atacou um aliado');
 });
