@@ -12,6 +12,8 @@ import {
   botPower,
   GATHER_RULES,
   maxGatherTeams,
+  BOT_ALLIANCES,
+  botAllianceTag,
 } from './gathering';
 import {
   ALLIANCE_UNLOCK_KEEP_LEVEL,
@@ -73,7 +75,7 @@ export const CASTLE_RELATION_STYLES: Record<CastleRelation, CastleRelationStyle>
     id: 'enemy',
     label: 'Inimigo / Rival',
     shortLabel: 'Inimigo',
-    reason: 'Combate recente ou aliança rival.',
+    reason: 'Ataque recente entre vocês.',
     badgeBg: [168, 50, 42],
     tagBg: [122, 34, 28],
     text: [255, 232, 228],
@@ -193,7 +195,6 @@ export interface CityBonusSummary {
 export interface WorldSocialPrefs {
   favorites: string[];
   likes: Record<string, boolean>;
-  relations: Record<string, CastleRelation>;
 }
 
 const STORAGE_KEY = 'kingshot_world_social_v1';
@@ -212,33 +213,6 @@ export function isValidRobloxStyleUsername(username: string): boolean {
   if (/^[0-9_]+$/.test(username)) return false;
   return true;
 }
-
-const BOT_ALLIANCES: Array<[string, string]> = [
-  ['GVN', 'Bando do Gavião'],
-  ['ZBR', 'Tropa do Zeca'],
-  ['CPR', 'Guardas da Capoeira'],
-  ['PLC', 'Clã Pedra Lascada'],
-  ['TBR', 'Ordem do Tibúrcio'],
-  ['CRC', 'Asas do Carcará'],
-  ['JRD', 'Casa de Jurandir'],
-  ['SNR', 'Legião Serra Negra'],
-  ['SVR', 'Frota de Severino'],
-  ['RVM', 'Trono Vermelho'],
-  ['BLM', 'Arraial do Belmiro'],
-  ['JRM', 'Vigias da Jurema'],
-  ['TNH', 'Compadres do Curral'],
-  ['BNC', 'Guarda da Bonança'],
-  ['AUR', 'Sítio do Aurélio'],
-  ['AMC', 'Moenda do Amâncio'],
-  ['IRC', 'Bastião de Iracema'],
-  ['FRZ', 'Porteira Ferraz'],
-  ['NRB', 'Vigia de Norberto'],
-  ['ZLM', 'Rancho da Zulmira'],
-  ['BNT', 'Casa do Bento'],
-  ['LSB', 'Tropa do Lisboa'],
-  ['ARC', 'Forte Araçá'],
-  ['PTG', 'Alto Potiguara'],
-];
 
 /** Usernames fictícios (8–20 caracteres, sem nomes reais, máx. 1 underscore). */
 const BOT_GOVERNORS = [
@@ -268,58 +242,36 @@ const BOT_GOVERNORS = [
   'Potiguar_41',
 ];
 
-/** Estado diplomático inicial (determinístico e idêntico no Web e Roblox). */
-const BOT_BASE_RELATIONS: CastleRelation[] = [
-  'neutral', // Kaelen_V94 (Lv 2) — tranquilo (cinza)
-  'friend',  // Torvald88x (Lv 4) — amigo do Roblox (amarelo)
-  'ally',    // Zephira_21 (Lv 6) — aliado da aliança (azul claro)
-  'enemy',   // Bravusk_77 (Lv 9) — aliança rival (vermelho)
-  'neutral', // Solarys42k (Lv 11)
-  'neutral', // Mirella_9K (Lv 14)
-  'enemy',   // VaelorX194 (Lv 16) — rival (vermelho)
-  'ally',    // Nyxion_703 (Lv 19) — aliado (azul claro)
-  'neutral', // Aldric55rz (Lv 22)
-  'enemy',   // Drakmor_99 (Lv 25) — rival (vermelho)
-];
-
 /** Retorna o username fictício do jogador para um lugar do mapa. */
 export function getBotUsername(place: WorldPlace): string {
   return BOT_GOVERNORS[botIndex(place)] ?? 'Valen_0091';
 }
 
-/** Retorna o status diplomático padrão (antes de combates ou escolhas manuais). */
-export function getDefaultBotRelation(place: WorldPlace): CastleRelation {
-  return BOT_BASE_RELATIONS[botIndex(place)] ?? 'neutral';
-}
+/**
+ * Na web não há amigos do Roblox: esta base faz o papel de amigo, para a cor amarela aparecer.
+ * No Roblox, amigo é só jogador de verdade.
+ */
+export const WEB_DEMO_FRIEND_ID = 'bot-2';
 
 /**
- * Resolve o status diplomático real do castelo levando em conta:
- * 1. Amizade no Roblox ou marcação manual como amigo → amarelo
- * 2. Combate ativo / ataque recente / rivalidade manual → vermelho
- * 3. Mesma aliança do jogador ou aliado manual → azul claro
- * 4. Marcação manual neutra ou padrão do mapa → cinza
+ * A relação sai sozinha do que acontece, nesta ordem:
+ * 1. Mesma aliança → aliado (azul claro), não dá para atacar
+ * 2. Ataque em andamento ou nas últimas 24 h → inimigo (vermelho)
+ * 3. Amigo do Roblox → amarelo
+ * 4. Nada disso → neutro (cinza)
  */
 export function resolveCastleRelation(
   place: WorldPlace,
   state: KingdomState,
-  overrides?: Record<string, CastleRelation>,
   nowMs = Date.now(),
-  isRobloxFriend = false
+  isFriend = place.id === WEB_DEMO_FRIEND_ID
 ): CastleRelation {
   if (place.kind === 'cidade') return 'ally';
-  if (isRobloxFriend) return 'friend';
-  const manual = overrides?.[place.id];
-  if (manual === 'friend') return 'friend';
-  const attackedRecently =
-    (state.marches ?? []).some((m) => m.placeId === place.id) ||
-    (state.restingNodes?.[place.id] ?? 0) > nowMs;
-  if (attackedRecently || manual === 'enemy') return 'enemy';
-  const botTag = BOT_ALLIANCES[botIndex(place)][0];
-  if ((state.alliance && state.alliance.tag === botTag) || manual === 'ally') {
-    return 'ally';
-  }
-  if (manual === 'neutral') return 'neutral';
-  return getDefaultBotRelation(place);
+  const tag = state.alliance?.tag;
+  if (tag && botAllianceTag(place.id) === tag) return 'ally';
+  const fighting = (state.marches ?? []).some((m) => m.placeId === place.id);
+  if (fighting || (state.rivals?.[place.id] ?? 0) > nowMs) return 'enemy';
+  return isFriend ? 'friend' : 'neutral';
 }
 
 function botIndex(place: WorldPlace): number {
@@ -431,7 +383,7 @@ export function buildBotCastleProfile(
     regionName: REGION_NAMES[getRegion(place.x, place.z)],
     equipment: buildEquipmentForLevel(place.level, idx * 17 + 7),
     paletteSeed: idx + 1,
-    relation: relation ?? getDefaultBotRelation(place),
+    relation: relation ?? 'neutral',
   };
 }
 
@@ -494,6 +446,72 @@ export function formatShortDuration(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Textos das recomendações. O Roblox usa os mesmos (ver `worldLuau.ts`). */
+export const CASTLE_REC_TEXT = {
+  friendTitle: 'Amigo do Roblox',
+  friendDetail: 'Recomendado manter a paz: atacar transforma em inimigo por 24 h.',
+  allyTitle: 'Aliado da sua aliança',
+  allyDetail: 'Mesma aliança: não dá para atacar. Use a espionagem para comparar forças.',
+  enemyTitle: 'Inimigo',
+  enemyDetail: 'Houve ataque entre vocês. Volta a neutro em {tempo} sem novos ataques.',
+  neutralTitle: 'Reino neutro e tranquilo',
+  neutralDetail: 'Sem guerra nem aliança. Se atacar, vira inimigo por 24 h.',
+  scoutAction: 'Espionar',
+  activeTitle: 'Exército já em operação',
+  activeDetail: 'Aguarde o retorno para receber +{ouro} Ouro e +{comida} Comida.',
+  restingTitle: 'Castelo em recuperação',
+  restingDetail: 'Este reino já foi saqueado e volta em {tempo}. Escolha outro alvo.',
+  peaceTitle: 'Comparação de força ({pct}%)',
+  peaceAbove: 'O reino dele está {falta} de poder acima do seu exército.',
+  peaceBelow: 'Seu exército está no nível ou acima deste reino.',
+  trainTitle: 'Faltam {falta} de poder',
+  trainDetail: 'Treine +{arqueiros} Arqueiros ou +{cavaleiros} Cavaleiros para vencer sem perdas.',
+  trainAction: 'Treinar tropas',
+  busyTitle: 'Exército ocupado em outro ataque',
+  busyDetail: 'Você já tem poder suficiente aqui. Assim que a marcha atual voltar, ataque.',
+  teamsTitle: 'Todas as {equipes} equipes estão fora',
+  teamsSecond: 'Evolua o Castelo até o Nível 5 para liberar a 2ª equipe.',
+  teamsThird: 'Evolua o Castelo até o Nível 15 para liberar a 3ª equipe.',
+  teamsWait: 'Aguarde uma equipe retornar ao reino.',
+  keepAction: 'Ir ao Castelo',
+  easyTitle: 'Vitória fácil recomendada',
+  readyTitle: 'Ataque viável agora',
+  readyAdvantage: 'Suas tropas têm +{pct}% de vantagem. Saque: {ouro} Ouro e {comida} Comida.',
+  readyExact: 'Força exata para vencer. Saque: {ouro} Ouro e {comida} Comida.',
+  longTitle: 'Marcha longa ({tempo})',
+  longDetail: 'Espione antes de sair para conferir defesas e garantir o melhor custo-benefício.',
+  shortTitle: 'Alvo próximo ({tempo})',
+  shortDetail: 'Retorno rápido em {regiao}.',
+  gapTitle: 'Base {niveis} níveis acima do seu Castelo',
+  gapDetail: 'Evolua o Quartel e o Castelo para aumentar seu limite e ritmo de treino.',
+  villageAction: 'Voltar à vila',
+  onboardingTitle: 'Primeiros passos ({feitos}/{total})',
+  onboardingDetail: 'Conclua as obras básicas da vila para acelerar sua produção automática.',
+  idleOneTitle: '{n} equipe parada',
+  idleManyTitle: '{n} equipes paradas',
+  idleDetail: 'Envie para uma roça ou garimpo próximo (descanso de {min} min).',
+  targetTitle: 'Pronto para atacar {nome}',
+  targetEnemy: 'Rival ativo · Saque de +{ouro} Ouro e +{comida} Comida.',
+  targetNeutral: 'Reino neutro · Saque de +{ouro} Ouro e +{comida} Comida.',
+  weakTitle: 'Faltam {falta} de força p/ {nome}',
+  weakDetail: 'Treine +{arqueiros} Arqueiros ou +{cavaleiros} Cavaleiros.',
+  builderTitle: 'Construtor livre ({ativos}/{max})',
+  builderGlobal: 'Evolua ao Nv {nivel} para liberar 2ª equipe e Globais.',
+  builderTerrain: 'Evolua ao Nv {nivel} para liberar Terreno e Aliança.',
+  builderThird: 'Evolua ao Nv 15 para liberar a 3ª equipe de coleta.',
+  builderGold: 'Evolua ao Nv 20 para liberar o visual Dourado (Est. 5).',
+  builderMax: 'Mantenha seus edifícios e torres evoluindo.',
+  cityAction: 'Ir à cidade',
+  allianceTitle: 'Aliança disponível',
+  allianceDetail: 'Crie ou entre em uma aliança para ganhar bônus permanente de produção.',
+};
+
+const T = CASTLE_REC_TEXT;
+
+function fill(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+}
+
 /** Gera recomendações específicas e acionáveis considerando o status diplomático. */
 export function buildBotRecommendations(
   place: WorldPlace,
@@ -512,65 +530,49 @@ export function buildBotRecommendations(
   const ratio = plan.power > 0 ? myPower / plan.power : 1;
   const activeOnThis = marches.find((m) => m.placeId === place.id);
   const busyAttacking = marches.some((m) => m.kind === 'bot' && m.placeId !== place.id);
-  const rel = relation ?? resolveCastleRelation(place, state, undefined, nowMs);
+  const rel = relation ?? resolveCastleRelation(place, state, nowMs);
 
   // Orientação diplomática prioritária (cor do username no Mapa)
   if (rel === 'friend') {
-    recs.push({
-      id: 'rel-friend',
-      tone: 'ok',
-      title: 'Amigo do Roblox',
-      detail: 'Recomendado manter a paz: visite a ilha ou curta o perfil em vez de atacar.',
-    });
+    recs.push({ id: 'rel-friend', tone: 'ok', title: T.friendTitle, detail: T.friendDetail });
   } else if (rel === 'ally') {
-    recs.push({
-      id: 'rel-ally',
-      tone: 'info',
-      title: 'Aliado da sua aliança',
-      detail: 'Evite atacar aliados. Use a espionagem apenas para comparar forças.',
-    });
+    recs.push({ id: 'rel-ally', tone: 'info', title: T.allyTitle, detail: T.allyDetail });
   } else if (rel === 'enemy') {
+    const rivalMs = Math.max(0, (state.rivals?.[place.id] ?? 0) - nowMs);
     recs.push({
       id: 'rel-enemy',
       tone: 'warn',
-      title: 'Inimigo / Aliança rival',
-      detail: 'Hostilidade ativa ou recente. Reforce sua muralha ou planeje o contra-ataque.',
+      title: T.enemyTitle,
+      detail: fill(T.enemyDetail, { tempo: formatShortDuration(rivalMs / 1000) }),
     });
   } else {
     recs.push({
       id: 'rel-neutral',
       tone: 'tip',
-      title: 'Reino neutro e tranquilo',
-      detail: 'Sem guerra nem aliança. Espione antes de decidir atacar ou fazer amizade.',
-      actionLabel: 'Espionar',
+      title: T.neutralTitle,
+      detail: T.neutralDetail,
+      actionLabel: T.scoutAction,
       actionTarget: 'scout',
     });
   }
 
+  const loot = { ouro: plan.gold, comida: plan.food };
   if (activeOnThis) {
-    recs.push({
-      id: 'active-march',
-      tone: 'info',
-      title: 'Exército já em operação',
-      detail: `Aguarde o retorno para receber +${plan.gold} Ouro e +${plan.food} Comida.`,
-    });
+    recs.push({ id: 'active-march', tone: 'info', title: T.activeTitle, detail: fill(T.activeDetail, loot) });
   } else if (restMs > 0) {
     recs.push({
       id: 'resting',
       tone: 'info',
-      title: 'Castelo em recuperação',
-      detail: `Este reino já foi saqueado e volta em ${formatShortDuration(restMs / 1000)}. Escolha outro alvo.`,
+      title: T.restingTitle,
+      detail: fill(T.restingDetail, { tempo: formatShortDuration(restMs / 1000) }),
     });
   } else if (rel === 'friend' || rel === 'ally') {
     // Não pressionar o jogador a atacar amigos/aliados
     recs.push({
       id: 'peace-power',
       tone: 'tip',
-      title: `Comparação de força (${Math.round(ratio * 100)}%)`,
-      detail:
-        gap > 0
-          ? `O reino dele está ${gap.toLocaleString('pt-BR')} de poder acima do seu exército.`
-          : 'Seu exército está no nível ou acima deste aliado.',
+      title: fill(T.peaceTitle, { pct: Math.round(ratio * 100) }),
+      detail: gap > 0 ? fill(T.peaceAbove, { falta: gap.toLocaleString('pt-BR') }) : T.peaceBelow,
     });
   } else if (gap > 0) {
     const knights = Math.ceil(gap / TROOP_SPECS.knight.power);
@@ -578,30 +580,20 @@ export function buildBotRecommendations(
     recs.push({
       id: 'train-more',
       tone: 'warn',
-      title: `Faltam ${gap.toLocaleString('pt-BR')} de poder`,
-      detail: `Treine +${archers} Arqueiros ou +${knights} Cavaleiros para vencer sem perdas.`,
-      actionLabel: 'Treinar tropas',
+      title: fill(T.trainTitle, { falta: gap.toLocaleString('pt-BR') }),
+      detail: fill(T.trainDetail, { arqueiros: archers, cavaleiros: knights }),
+      actionLabel: T.trainAction,
       actionTarget: 'troops',
     });
   } else if (busyAttacking) {
-    recs.push({
-      id: 'busy-army',
-      tone: 'info',
-      title: 'Exército ocupado em outro ataque',
-      detail: 'Você já tem poder suficiente aqui. Assim que a marcha atual voltar, ataque.',
-    });
+    recs.push({ id: 'busy-army', tone: 'info', title: T.busyTitle, detail: T.busyDetail });
   } else if (marches.length >= teamTotal) {
     recs.push({
       id: 'teams-full',
       tone: 'warn',
-      title: `Todas as ${teamTotal} equipes estão fora`,
-      detail:
-        keepLv < 5
-          ? 'Evolua o Castelo até o Nível 5 para liberar a 2ª equipe.'
-          : keepLv < 15
-            ? 'Evolua o Castelo até o Nível 15 para liberar a 3ª equipe.'
-            : 'Aguarde uma equipe retornar ao reino.',
-      actionLabel: keepLv < 15 ? 'Ir ao Castelo' : undefined,
+      title: fill(T.teamsTitle, { equipes: teamTotal }),
+      detail: keepLv < 5 ? T.teamsSecond : keepLv < 15 ? T.teamsThird : T.teamsWait,
+      actionLabel: keepLv < 15 ? T.keepAction : undefined,
       actionTarget: keepLv < 15 ? 'city' : undefined,
     });
   } else {
@@ -609,30 +601,28 @@ export function buildBotRecommendations(
     recs.push({
       id: 'ready-attack',
       tone: 'ok',
-      title: advantage >= 25 ? 'Vitória fácil recomendada' : 'Ataque viável agora',
-      detail:
-        advantage > 0
-          ? `Suas tropas têm +${advantage}% de vantagem. Saque: ${plan.gold} Ouro e ${plan.food} Comida.`
-          : `Força exata para vencer. Saque: ${plan.gold} Ouro e ${plan.food} Comida.`,
+      title: advantage >= 25 ? T.easyTitle : T.readyTitle,
+      detail: fill(advantage > 0 ? T.readyAdvantage : T.readyExact, { pct: advantage, ...loot }),
     });
   }
 
   // Dica de logística / distância
+  const trip = formatShortDuration(plan.totalSeconds);
   if (plan.travelSeconds >= 45) {
     recs.push({
       id: 'long-trip',
       tone: 'tip',
-      title: `Marcha longa (${formatShortDuration(plan.totalSeconds)})`,
-      detail: 'Espione antes de sair para conferir defesas e garantir o melhor custo-benefício.',
-      actionLabel: 'Espionar',
+      title: fill(T.longTitle, { tempo: trip }),
+      detail: T.longDetail,
+      actionLabel: T.scoutAction,
       actionTarget: 'scout',
     });
   } else {
     recs.push({
       id: 'short-trip',
       tone: 'tip',
-      title: `Alvo próximo (${formatShortDuration(plan.totalSeconds)})`,
-      detail: `Retorno rápido em ${getRegion(place.x, place.z) === 'campo' ? 'Campos Gerais' : REGION_NAMES[getRegion(place.x, place.z)]}.`,
+      title: fill(T.shortTitle, { tempo: trip }),
+      detail: fill(T.shortDetail, { regiao: REGION_NAMES[getRegion(place.x, place.z)] }),
     });
   }
 
@@ -641,9 +631,9 @@ export function buildBotRecommendations(
     recs.push({
       id: 'castle-gap',
       tone: 'tip',
-      title: `Base ${place.level - keepLv} níveis acima do seu Castelo`,
-      detail: 'Evolua o Quartel e o Castelo para aumentar seu limite e ritmo de treino.',
-      actionLabel: 'Voltar à vila',
+      title: fill(T.gapTitle, { niveis: place.level - keepLv }),
+      detail: T.gapDetail,
+      actionLabel: T.villageAction,
       actionTarget: 'city',
     });
   }
@@ -804,8 +794,7 @@ export function buildOwnCityBonuses(state: KingdomState): CityBonusSummary {
 export function buildOwnCastleRecommendations(
   state: KingdomState,
   botPlaces: WorldPlace[],
-  nowMs: number,
-  relationOverrides?: Record<string, CastleRelation>
+  nowMs: number
 ): CastleRecommendation[] {
   const recs: CastleRecommendation[] = [];
   const keepLv = state.plots.centro?.level ?? 1;
@@ -821,9 +810,9 @@ export function buildOwnCastleRecommendations(
     recs.push({
       id: 'onboarding',
       tone: 'warn',
-      title: `Primeiros passos (${onboarding.completedCount}/${onboarding.totalCount})`,
-      detail: 'Conclua as obras básicas da vila para acelerar sua produção automática.',
-      actionLabel: 'Voltar à vila',
+      title: fill(T.onboardingTitle, { feitos: onboarding.completedCount, total: onboarding.totalCount }),
+      detail: T.onboardingDetail,
+      actionLabel: T.villageAction,
       actionTarget: 'city',
     });
   }
@@ -834,8 +823,8 @@ export function buildOwnCastleRecommendations(
     recs.push({
       id: 'idle-teams',
       tone: 'ok',
-      title: `${idle} equipe${idle > 1 ? 's' : ''} parada${idle > 1 ? 's' : ''}`,
-      detail: `Envie para uma roça ou garimpo próximo (descanso de ${Math.round(GATHER_RULES.restSeconds / 60)} min).`,
+      title: fill(idle > 1 ? T.idleManyTitle : T.idleOneTitle, { n: idle }),
+      detail: fill(T.idleDetail, { min: Math.round(GATHER_RULES.restSeconds / 60) }),
     });
   }
 
@@ -843,7 +832,7 @@ export function buildOwnCastleRecommendations(
   const attackable = botPlaces
     .filter((b) => {
       if ((state.restingNodes?.[b.id] ?? 0) > nowMs) return false;
-      const rel = resolveCastleRelation(b, state, relationOverrides, nowMs);
+      const rel = resolveCastleRelation(b, state, nowMs);
       return rel === 'enemy' || rel === 'neutral';
     })
     .sort((a, b) => a.level - b.level);
@@ -851,21 +840,24 @@ export function buildOwnCastleRecommendations(
   const nextTarget = attackable.find((b) => myArmyPower < botPower(b.level));
   if (winnable) {
     const plan = attackPlan(winnable.level, winnable.x, winnable.z);
-    const rel = resolveCastleRelation(winnable, state, relationOverrides, nowMs);
+    const rel = resolveCastleRelation(winnable, state, nowMs);
     recs.push({
       id: 'target-bot',
       tone: 'ok',
-      title: `Pronto para atacar ${getBotUsername(winnable)}`,
-      detail: `${rel === 'enemy' ? 'Rival ativo' : 'Reino neutro'} · Saque de +${plan.gold} Ouro e +${plan.food} Comida.`,
+      title: fill(T.targetTitle, { nome: getBotUsername(winnable) }),
+      detail: fill(rel === 'enemy' ? T.targetEnemy : T.targetNeutral, { ouro: plan.gold, comida: plan.food }),
     });
   } else if (nextTarget) {
     const gap = botPower(nextTarget.level) - myArmyPower;
     recs.push({
       id: 'weak-vs-bot',
       tone: 'warn',
-      title: `Faltam ${gap.toLocaleString('pt-BR')} de força p/ ${getBotUsername(nextTarget)}`,
-      detail: `Treine +${Math.ceil(gap / TROOP_SPECS.archer.power)} Arqueiros ou +${Math.ceil(gap / TROOP_SPECS.knight.power)} Cavaleiros.`,
-      actionLabel: 'Treinar tropas',
+      title: fill(T.weakTitle, { falta: gap.toLocaleString('pt-BR'), nome: getBotUsername(nextTarget) }),
+      detail: fill(T.weakDetail, {
+        arqueiros: Math.ceil(gap / TROOP_SPECS.archer.power),
+        cavaleiros: Math.ceil(gap / TROOP_SPECS.knight.power),
+      }),
+      actionLabel: T.trainAction,
       actionTarget: 'troops',
     });
   }
@@ -874,51 +866,38 @@ export function buildOwnCastleRecommendations(
   if (activeBuilders < maxBuilders) {
     const nextMilestone =
       keepLv < GLOBAL_AREA_UNLOCK_KEEP_LEVEL
-        ? `Evolua ao Nv ${GLOBAL_AREA_UNLOCK_KEEP_LEVEL} para liberar 2ª equipe e Globais.`
+        ? fill(T.builderGlobal, { nivel: GLOBAL_AREA_UNLOCK_KEEP_LEVEL })
         : keepLv < TERRENO_UNLOCK_KEEP_LEVEL
-          ? `Evolua ao Nv ${TERRENO_UNLOCK_KEEP_LEVEL} para liberar Terreno e Aliança.`
+          ? fill(T.builderTerrain, { nivel: TERRENO_UNLOCK_KEEP_LEVEL })
           : keepLv < 15
-            ? 'Evolua ao Nv 15 para liberar a 3ª equipe de coleta.'
+            ? T.builderThird
             : keepLv < 20
-              ? 'Evolua ao Nv 20 para liberar o visual Dourado (Est. 5).'
-              : 'Mantenha seus edifícios e torres evoluindo.';
+              ? T.builderGold
+              : T.builderMax;
     recs.push({
       id: 'idle-builder',
       tone: 'tip',
-      title: `Construtor livre (${activeBuilders}/${maxBuilders})`,
+      title: fill(T.builderTitle, { ativos: activeBuilders, max: maxBuilders }),
       detail: nextMilestone,
-      actionLabel: 'Ir à cidade',
+      actionLabel: T.cityAction,
       actionTarget: 'city',
     });
   }
 
   // 5. Aliança desbloqueada mas sem aliança
   if (keepLv >= ALLIANCE_UNLOCK_KEEP_LEVEL && !state.alliance) {
-    recs.push({
-      id: 'alliance-tip',
-      tone: 'info',
-      title: 'Aliança disponível',
-      detail: 'Crie ou entre em uma aliança para ganhar bônus permanente de produção.',
-    });
+    recs.push({ id: 'alliance-tip', tone: 'info', title: T.allianceTitle, detail: T.allianceDetail });
   }
 
   return recs.slice(0, 3);
 }
 
-/** Preferências sociais locais do Mapa do Mundo (favoritos, curtidas e relações). */
+/** Preferências sociais locais do Mapa do Mundo (favoritos e curtidas). */
 export function loadWorldSocialPrefs(): WorldSocialPrefs {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { favorites: [], likes: {}, relations: {} };
+    if (!raw) return { favorites: [], likes: {} };
     const parsed = JSON.parse(raw) as Partial<WorldSocialPrefs>;
-    const validRels: Record<string, CastleRelation> = {};
-    if (parsed.relations && typeof parsed.relations === 'object') {
-      for (const [k, v] of Object.entries(parsed.relations)) {
-        if (v === 'enemy' || v === 'neutral' || v === 'ally' || v === 'friend') {
-          validRels[k] = v;
-        }
-      }
-    }
     return {
       favorites: Array.isArray(parsed.favorites)
         ? parsed.favorites.filter((x): x is string => typeof x === 'string')
@@ -927,10 +906,9 @@ export function loadWorldSocialPrefs(): WorldSocialPrefs {
         parsed.likes && typeof parsed.likes === 'object'
           ? (parsed.likes as Record<string, boolean>)
           : {},
-      relations: validRels,
     };
   } catch {
-    return { favorites: [], likes: {}, relations: {} };
+    return { favorites: [], likes: {} };
   }
 }
 

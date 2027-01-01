@@ -12,7 +12,7 @@ import {
   buildOwnCastleRecommendations,
   buildOwnCityBonuses,
   getBotUsername,
-  getDefaultBotRelation,
+  WEB_DEMO_FRIEND_ID,
   isValidRobloxStyleUsername,
   resolveCastleRelation,
   toggleFavoriteId,
@@ -79,14 +79,15 @@ test('recomendações de Bot respeitam descanso e marcha ativa', () => {
 
   const restingRecs = buildBotRecommendations(bot, state, 10_000);
   assert.ok(restingRecs.some((r) => r.id === 'resting' && /recuperação/i.test(r.title)));
-  assert.equal(resolveCastleRelation(bot, state, undefined, 10_000), 'enemy');
+  state.rivals = { [bot.id]: 120_000 };
+  assert.equal(resolveCastleRelation(bot, state, 10_000), 'enemy');
+  assert.equal(resolveCastleRelation(bot, state, 130_000), 'neutral', '24 h depois volta a neutro');
 });
 
-test('usernames fictícios seguem regras do Roblox e usam as 4 cores de relação', () => {
+test('usernames fictícios seguem regras do Roblox', () => {
   const map = getWorldMap();
   const bots = map.places.filter((p) => p.kind === 'bot');
   const seenNames = new Set<string>();
-  const seenRelations = new Set<string>();
 
   for (const bot of bots) {
     const username = getBotUsername(bot);
@@ -94,13 +95,7 @@ test('usernames fictícios seguem regras do Roblox e usam as 4 cores de relaçã
     assert.equal(username.toLowerCase().includes('bot'), false);
     assert.equal(seenNames.has(username), false, `Username duplicado: ${username}`);
     seenNames.add(username);
-    seenRelations.add(getDefaultBotRelation(bot));
   }
-
-  assert.equal(seenRelations.has('enemy'), true);
-  assert.equal(seenRelations.has('neutral'), true);
-  assert.equal(seenRelations.has('ally'), true);
-  assert.equal(seenRelations.has('friend'), true);
 
   // Validador rejeita casos inválidos
   assert.equal(isValidRobloxStyleUsername('curto1'), false);
@@ -110,20 +105,35 @@ test('usernames fictícios seguem regras do Roblox e usam as 4 cores de relaçã
   assert.equal(isValidRobloxStyleUsername('Nome.ComPonto'), false);
   assert.equal(isValidRobloxStyleUsername('A'.repeat(21)), false);
 
-  // Amigo do Roblox e Aliado recebem orientação pacífica e não são recomendados para ataque
+});
+
+test('a relação sai sozinha: aliança, depois ataque, depois amigo, senão neutro', () => {
+  const bots = getWorldMap().places.filter((p) => p.kind === 'bot');
+  const first = bots[0];
+  const friend = bots.find((b) => b.id === WEB_DEMO_FRIEND_ID)!;
   const state = createInitialKingdomState('starter');
-  const friendBot = bots.find((b) => getDefaultBotRelation(b) === 'friend')!;
-  const friendRecs = buildBotRecommendations(friendBot, state, 0, 'friend');
+
+  assert.equal(resolveCastleRelation(first, state, 0), 'neutral');
+  assert.equal(resolveCastleRelation(friend, state, 0), 'friend');
+  const friendRecs = buildBotRecommendations(friend, state, 0);
   assert.equal(friendRecs[0].id, 'rel-friend');
   assert.equal(friendRecs.some((r) => r.id === 'train-more'), false);
-  assert.equal(
-    resolveCastleRelation(bots[0], state, undefined, 0, true),
-    'friend'
-  );
-  assert.equal(
-    resolveCastleRelation(bots[0], state, { [bots[0].id]: 'ally' }, 0, false),
-    'ally'
-  );
+
+  // Atacar vira inimigo, mesmo sendo amigo
+  state.rivals = { [first.id]: 5_000, [friend.id]: 5_000 };
+  assert.equal(resolveCastleRelation(first, state, 0), 'enemy');
+  assert.equal(resolveCastleRelation(friend, state, 0), 'enemy');
+
+  // Mesma aliança vale mais que tudo
+  state.alliance = {
+    name: 'Bando do Gavião',
+    tag: 'GVN',
+    level: 1,
+    exp: 0,
+    expNeeded: 200,
+    members: 1,
+  };
+  assert.equal(resolveCastleRelation(first, state, 0), 'ally');
 });
 
 test('prévia visitável de Bot gera reino coerente com o nível', () => {

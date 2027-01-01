@@ -4,7 +4,7 @@ import test from 'node:test';
 import { buildGatherServerLuau } from './gatherLuau';
 import { WORLD_UNLOCK_KEEP_LEVEL } from './kingdomState';
 import { buildKingshotClientLuau, buildKingshotServerLuau } from './kingshotLuau';
-import { CITY_BONUS_LABELS } from './worldCastleIntel';
+import { CASTLE_REC_TEXT, CITY_BONUS_LABELS } from './worldCastleIntel';
 import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
 
 /**
@@ -67,4 +67,30 @@ test('o Mundo fica trancado até o mesmo nível do Castelo na web e no Roblox', 
   assert.ok(buildGatherServerLuau().includes('< DATA.nivelMundo then'), 'o servidor não confere o nível');
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('if (!worldUnlocked) {'));
+});
+
+test('o cartão de cada reino tem as linhas e os textos da web', () => {
+  for (const row of ['Poder', 'Aliança', 'Saque', 'Sua força', 'RECOMENDAÇÕES']) {
+    assert.ok(world.includes(`"${row}"`), `falta no cartão do Roblox: ${row}`);
+  }
+  for (const key of Object.keys(CASTLE_REC_TEXT)) {
+    assert.ok(world.includes(`T.${key}`), `o Roblox não usa o texto ${key}`);
+  }
+});
+
+test('no Roblox a relação também sai sozinha', () => {
+  assert.ok(!world.includes('Relação alterada'), 'ainda dá para escolher a relação à mão');
+  const gather = buildGatherServerLuau();
+  assert.ok(gather.includes('state.rivals[alvo and ("u:" .. tostring(alvo.UserId)) or placeId] = leaveAt + ATTACK.rival'));
+  assert.ok(gather.includes('local theirs = place.alianca'));
+  assert.ok(gather.includes('theirs == tag'), 'o servidor deixa atacar um aliado');
+});
+
+test('os jogadores do servidor aparecem no Mundo e o servidor decide o ataque', () => {
+  assert.ok(world.includes('other:GetAttribute("MundoLugar") == place.id'));
+  assert.ok(world.includes('IsFriendsWith'), 'sem amigo em amarelo');
+  const gather = buildGatherServerLuau();
+  assert.ok(gather.includes('player:SetAttribute("MundoLugar", spot)'));
+  assert.ok(gather.includes('local alvo = isBot and ownerOf(placeId, player) or nil'));
+  assert.ok(gather.includes('theirs.shield = time + ATTACK.escudo'));
 });
