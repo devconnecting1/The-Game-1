@@ -335,9 +335,13 @@ export function addTownHall(b: PartBuilder, x: number, z: number, level: number)
   // South front wall with grand open 6.2 x 6.0 doorway (fits strictly between SW and SE corner buttresses)
   const frontSideW = innerX - 3.1;
   const frontSideX = 3.1 + frontSideW / 2;
-  b.boxOn('KeepWallSL', x - frontSideX, y1, z + 6.28, frontSideW, 8.2, wt, wallCol);
-  b.boxOn('KeepWallSR', x + frontSideX, y1, z + 6.28, frontSideW, 8.2, wt, wallCol);
-  b.boxOn('KeepWallSTop', x, y1 + 6.0, z + 6.28, 6.2, 2.2, wt, wallCol);
+  // Dividida em duas: a mureta fica e a parte alta some quando o salão abre
+  const lowH = 1.8;
+  for (const [side, sx] of [['L', -1], ['R', 1]] as const) {
+    b.boxOn(`KeepLowWall${side}`, x + sx * frontSideX, y1, z + 6.28, frontSideW, lowH, wt, wallCol);
+    b.boxOn(`KeepFrontWall${side}`, x + sx * frontSideX, y1 + lowH, z + 6.28, frontSideW, 8.2 - lowH, wt, wallCol);
+  }
+  b.boxOn('KeepFrontTop', x, y1 + 6.0, z + 6.28, 6.2, 2.2, wt, wallCol);
 
   // Throne dais & antique-brass Throne on North wall (seat seated cleanly in front of backrest)
   b.boxOn('KeepDais', x, y1 + 0.22, z - 4.1, 6.4, 0.72, 3.2, KPAL.stoneDark);
@@ -374,6 +378,46 @@ export function addTownHall(b: PartBuilder, x: number, z: number, level: number)
     'smoothPlastic',
     { canCollide: false }
   );
+
+  // === MÓVEIS DO SALÃO DO TRONO (aparecem no corte; ficam dentro das paredes) ===
+  const fy = y1 + 0.22;
+  const flat = { canCollide: false };
+  // Trono: braços e brasão no encosto
+  for (const sx of [-1, 1]) {
+    b.boxOn('KeepThroneArm', x + sx * 1.45, y1 + 0.94, z - 3.92, 0.4, 2.0, 1.7, KPAL.goldBright);
+  }
+  b.boxOn('KeepThroneCrest', x, y1 + 5.14, z - 5.05, 1.5, 0.8, 0.55, KPAL.gold);
+  // Estandartes na parede do fundo, ao lado do trono
+  for (const sx of [-1, 1]) {
+    b.boxOn('KeepInBanner', x + sx * 3.5, y1 + 3.6, z - 5.74, 1.5, 3.6, 0.22, KPAL.royalBlue);
+    b.boxOn('KeepInEmblem', x + sx * 3.5, y1 + 5.0, z - 5.58, 0.6, 0.8, 0.1, KPAL.goldBright, 'smoothPlastic', flat);
+  }
+  // Cofre Real (direita): baú, moedas e sacas
+  b.boxOn('KeepVaultChest', x + 5.0, fy, z + 1.4, 2.6, 1.3, 1.7, KPAL.oakDark);
+  b.boxOn('KeepVaultLid', x + 5.0, fy + 1.3, z + 1.4, 2.8, 0.55, 1.9, KPAL.oakMid);
+  b.boxOn('KeepVaultBand', x + 5.0, fy + 1.85, z + 1.4, 0.5, 0.16, 2.0, KPAL.goldBright, 'smoothPlastic', flat);
+  b.boxOn('KeepVaultLock', x + 5.0, fy + 0.75, z + 2.33, 0.55, 0.6, 0.16, KPAL.goldBright, 'smoothPlastic', flat);
+  for (const [dx, dz, h] of [[-1.0, 1.7, 0.7], [-0.3, 2.0, 0.45], [0.4, 1.75, 0.95], [1.1, 2.05, 0.35]] as const) {
+    b.boxOn('KeepVaultCoins', x + 5.0 + dx, fy, z + 1.4 + dz, 0.6, h, 0.6, KPAL.goldBright);
+  }
+  for (const [dx, dz] of [[-0.8, -1.9], [0.7, -1.8]] as const) {
+    b.boxOn('KeepVaultSack', x + 5.0 + dx, fy, z + 1.4 + dz, 1.2, 1.2, 1.2, KPAL.canvasCream);
+    b.boxOn('KeepVaultSackTie', x + 5.0 + dx, fy + 1.2, z + 1.4 + dz, 0.5, 0.35, 0.5, KPAL.oakDark);
+  }
+  // Mesa de Banquete (esquerda): mesa comprida, bancos e comida
+  const tx = x - 5.0;
+  const tz = z + 1.0;
+  for (const dz of [-2.0, 2.0]) {
+    b.boxOn('KeepFeastLeg', tx, fy, tz + dz, 1.4, 1.35, 0.4, KPAL.oakDark);
+  }
+  b.boxOn('KeepFeastTop', tx, fy + 1.35, tz, 2.0, 0.3, 5.2, KPAL.oakLight);
+  for (const sx of [-1, 1]) {
+    b.boxOn('KeepFeastBench', tx + sx * 1.5, fy, tz, 0.6, 0.85, 4.6, KPAL.oakMid);
+  }
+  b.boxOn('KeepFeastBread', tx, fy + 1.65, tz - 1.7, 1.0, 0.45, 0.7, KPAL.thatchBright, 'smoothPlastic', flat);
+  b.boxOn('KeepFeastRoast', tx, fy + 1.65, tz, 1.3, 0.6, 1.1, KPAL.clayLight, 'smoothPlastic', flat);
+  b.boxOn('KeepFeastJug', tx - 0.4, fy + 1.65, tz + 1.6, 0.5, 0.85, 0.5, KPAL.bellBronze, 'smoothPlastic', flat);
+  b.boxOn('KeepFeastCup', tx + 0.45, fy + 1.65, tz + 1.85, 0.35, 0.45, 0.35, KPAL.gold, 'smoothPlastic', flat);
 
   // Open entry portal frame & porch step (strictly flush outside south wall & foundation!)
   b.boxOn(

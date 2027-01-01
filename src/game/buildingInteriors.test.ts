@@ -31,7 +31,7 @@ import { PartBuilder } from './sceneTypes';
 test('buildingInteriors exposes Kingshot cutaway metadata, recommendations, and residents', () => {
   assert.equal(hasCutawayInterior('kitchen'), true);
   assert.equal(hasCutawayInterior('cottage'), true);
-  assert.equal(hasCutawayInterior('keep'), false);
+  assert.equal(hasCutawayInterior('keep'), true);
   assert.equal(hasCutawayInterior('tower'), false);
 
   assert.equal(isCutawayRoofPartName('kitchen', 'KitRoof0'), true);
@@ -83,7 +83,7 @@ test('buildingInteriors exposes Kingshot cutaway metadata, recommendations, and 
   // Residents exist for both Cozinha and Abrigo
   assert.equal(getInteriorResidents('cozinha', 'kitchen').length, 2);
   assert.equal(getInteriorResidents('casa1', 'cottage').length, 2);
-  assert.equal(getInteriorResidents('centro', 'keep').length, 0);
+  assert.equal(getInteriorResidents('centro', 'keep').length, 2);
   assert.equal(getInteriorResidents('torre1', 'tower').length, 0);
 });
 
@@ -178,6 +178,36 @@ test('o Quartel tem interior: corte, quatro móveis e vagas a mais no lote', () 
   assert.equal(getMaxTrainableBatch(built.state, 'archer').capacity, before + 2);
   assert.equal(trainTroopBatch(built.state, 'archer', before + 2, { requireBarracks: true }).ok, true);
   assert.equal(trainTroopBatch(built.state, 'archer', before + 3, { requireBarracks: true }).ok, false);
+});
+
+test('o Castelo tem Salão do Trono: corte, quatro móveis e o Cofre rende ouro', () => {
+  assert.equal(getInteriorItems('keep').length, 4);
+  assert.equal(getInteriorCompletionPct('keep'), 25);
+
+  const spec = buildKingdomSceneSpec(createInitialKingdomState('starter'));
+  const names = spec.parts.filter((p) => p.plotId === 'centro').map((p) => p.name);
+  const visible = names.filter((n) => !isCutawayRoofPartName('keep', n));
+  // Sai o terraço, a torre, o telhado e a fachada alta; ficam o salão, a mureta e os móveis
+  assert.ok(!visible.some((n) => /^Keep(Deck|Upper|Roof|Flag|FrontWall|FrontTop|Door)/.test(n)));
+  for (const prefix of ['KeepFloor', 'KeepWallN', 'KeepLowWall', 'KeepThrone', 'KeepMap', 'KeepVault', 'KeepFeast']) {
+    assert.ok(visible.some((n) => n.startsWith(prefix)), `falta ${prefix}`);
+  }
+
+  const levels = getEffectiveFurnitureLevels('keep');
+  assert.equal(isHiddenUnbuiltFurniturePart('keep', 'KeepVaultChest', levels), true);
+  assert.equal(isHiddenUnbuiltFurniturePart('keep', 'KeepFeastTop', levels), true);
+  assert.equal(isHiddenUnbuiltFurniturePart('keep', 'KeepThroneSeat', levels), false);
+
+  assert.ok(buildKingshotClientLuau().includes('kind == "keep" and "centro"'));
+
+  const base = createInitialKingdomState('starter');
+  const start = { ...base, gold: 100000 };
+  const built = upgradePlotFurniture(start, 'centro', 'cofre');
+  assert.equal(built.ok, true);
+  assert.equal(
+    computeResourceRatesPerMinute(built.state).goldPerMin,
+    computeResourceRatesPerMinute(start).goldPerMin + 6
+  );
 });
 
 test('upgradePlotFurniture constructs optional stations, updates economy/power, enforces guards, and persists via save', () => {

@@ -219,6 +219,11 @@ export const FURNITURE_PART_MATCHERS: Record<string, string[]> = {
   suporte_armas: ['BarArmBase', 'BarArmPost', 'BarArmRail', 'BarArmBlade', 'BarArmGrip', 'BarArmGuard'],
   boneco: ['BarDummy'],
   mesa_comando: ['BarMesa'],
+  // Salão do Trono (Castelo)
+  trono: ['KeepThrone', 'KeepDais'],
+  mesa_guerra: ['KeepMap'],
+  cofre: ['KeepVault'],
+  banquete: ['KeepFeast'],
 };
 
 export const FURNITURE_CAMERA_ANGLES: Record<string, { yaw: number; pitch: number }> = {
@@ -226,6 +231,10 @@ export const FURNITURE_CAMERA_ANGLES: Record<string, { yaw: number; pitch: numbe
   suporte_armas: { yaw: -0.35, pitch: 0.3 },
   boneco: { yaw: -0.5, pitch: 0.38 },
   mesa_comando: { yaw: -0.62, pitch: 0.6 },
+  trono: { yaw: -0.4, pitch: 0.36 },
+  mesa_guerra: { yaw: -0.62, pitch: 0.62 },
+  cofre: { yaw: -0.5, pitch: 0.46 },
+  banquete: { yaw: -0.75, pitch: 0.56 },
   forno: { yaw: 0.72, pitch: 0.44 },
   aparador: { yaw: -0.52, pitch: 0.50 },
   mesa: { yaw: -0.62, pitch: 0.56 },

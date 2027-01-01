@@ -839,7 +839,7 @@ test('Roblox and Web cutaway interior modals share real 3D furniture previews wi
   assert.ok(clientSrc.includes('local renderComicPreviewFromRows, makePreviewViewport, makeFurniturePreviewViewport, rescueCachedFurniturePreviews'), 'Building and furniture previews must share the real 3D comic ViewportFrame renderer with cache rescue');
   assert.ok(clientSrc.includes('furnCacheStore.Name = "FurnPreviewCache"'), 'Client must persist cached furniture ViewportFrames in a hidden store');
   assert.ok(clientSrc.includes('rescueCachedFurniturePreviews()'), 'clearContent must rescue cached furniture previews before destroying modal children');
-  assert.ok(clientSrc.includes('local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or "cozinha"'), 'All 4 Abrigos must share one cached prefab, and the Quartel must preview its own furniture');
+  assert.ok(clientSrc.includes('local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or (kind == "keep" and "centro") or "cozinha"'), 'All 4 Abrigos must share one cached prefab, and the Quartel and the Castle must preview their own furniture');
   assert.ok(clientSrc.includes('wrapName = "FurnPreview_"'), 'Client must build named FurnPreview_ 3D ViewportFrame previews');
   assert.ok(clientSrc.includes('card.Name = "FurnCard_"'), 'Client must build named FurnCard_ selector cards');
   assert.ok(clientSrc.includes('recTag.Name = "RecommendedTag"'), 'Client must display Recomendado badge on recommended stations');
