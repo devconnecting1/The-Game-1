@@ -71,7 +71,7 @@ test('o cartão de cada reino tem as linhas e os textos da web', () => {
 test('no Roblox a relação também sai sozinha', () => {
   assert.ok(!world.includes('Relação alterada'), 'ainda dá para escolher a relação à mão');
   const gather = buildGatherServerLuau();
-  assert.ok(gather.includes('state.rivals[placeId] = leaveAt + ATTACK.rival'));
+  assert.ok(gather.includes('state.rivals[alvo and ("u:" .. tostring(alvo.UserId)) or placeId] = leaveAt + ATTACK.rival'));
   assert.ok(gather.includes('place.alianca == tag'), 'o servidor deixa atacar um aliado');
 });
 
