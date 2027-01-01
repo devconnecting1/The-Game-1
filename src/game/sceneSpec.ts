@@ -135,6 +135,15 @@ export function getPlotFocusCamera(
       target: [0, 8, -2],
     };
   }
+  if (kind === 'barracks') {
+    // O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta do interior
+    return {
+      id: `focus-${plotId}`,
+      label: plotId,
+      position: [x - 3, 36, z + 23],
+      target: [x, 1.5, z + 3],
+    };
+  }
   if (kind === 'kitchen' || kind === 'cottage') {
     const isBehindCastle = z < -10 && Math.abs(x) < 28;
     const flank = isBehindCastle ? (x >= 0 ? 1 : -1) * 14 : -9;

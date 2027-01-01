@@ -12,6 +12,7 @@ import {
 import {
   getEffectiveFurnitureLevels,
   getFurnitureUpgradeCostGold,
+  getFurnitureCapacityBonus,
   getInteriorItems,
   hasCutawayInterior,
 } from './buildingInteriors';
@@ -527,7 +528,7 @@ export interface PlotRuntimeState {
   towerType?: TowerType;
   resourceKind?: ResourceBuildingKind;
   construction?: PlotConstructionState;
-  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real & Abrigo 1–4). */
+  /** Interior furniture upgrade levels for cutaway buildings (Cozinha Real, Abrigo 1–4 e Quartel). */
   furnitureLevels?: Record<string, number>;
 }
 
@@ -915,7 +916,8 @@ export function trainTroopBatch(
     };
   }
   if (options?.requireBarracks && barracksLv > 0) {
-    const capacity = Math.round(13 + barracksLv * 4.4);
+    const capacity =
+      Math.round(13 + barracksLv * 4.4) + getFurnitureCapacityBonus(state.plots.quartel);
     if (qty > capacity) {
       return {
         ok: false,
@@ -2086,7 +2088,7 @@ export function donateToAlliance(
   };
 }
 
-/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo). */
+/** Upgrades or constructs an interior furniture item inside a built cutaway building (Cozinha / Abrigo / Quartel). */
 export function upgradePlotFurniture(
   state: KingdomState,
   plotId: string,

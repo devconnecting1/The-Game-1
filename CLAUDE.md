@@ -45,6 +45,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `worldMapSpec.ts`                       | `KingshotMundoDados` e `KingshotMundoCenario` (Mapa do Mundo) | `worldLuau.ts` |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
+| `CUTAWAY_PART_PREFIXES` e `OPTIONAL_FURNITURE_PARTS` (`buildingInteriors.ts`) | O que some quando o prédio abre | `kingshotLuau.ts` |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
 
 (Os arquivos estão em `src/game/`.)
@@ -63,6 +64,10 @@ Visual (pedido do dono):
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
 - O cenário repetido do Mundo vai em um módulo à parte por causa do limite de 200 mil
   caracteres por script.
+- Interiores: Cozinha, Abrigo e Quartel abrem ao tocar (sem telhado) e têm quatro móveis cada.
+  No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
+  **Treinar** do painel, e a aba **Interior** volta. Peça nova do Quartel que fica do 2º andar
+  para cima precisa de um prefixo de `CUTAWAY_PART_PREFIXES.barracks`.
 
 Cuidados:
 

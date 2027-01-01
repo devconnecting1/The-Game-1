@@ -18,10 +18,14 @@ import {
   deserializeKingdomSave,
   PLOT_DEFINITIONS,
   serializeKingdomSave,
+  trainTroopBatch,
   upgradePlotFurniture,
 } from './kingdomState';
+import { getMaxTrainableBatch } from './barracksSystem';
+import { addBarracks } from './kingdomBuildingsSpec';
 import { PLOT_FOUNDATIONS } from './kingdomTerrainSpec';
 import { buildKingdomSceneSpec } from './sceneSpec';
+import { PartBuilder } from './sceneTypes';
 
 test('buildingInteriors exposes Kingshot cutaway metadata, recommendations, and residents', () => {
   assert.equal(hasCutawayInterior('kitchen'), true);
@@ -131,6 +135,45 @@ test('enlarged Abrigo geometry stays strictly inside all 4 casa foundations and 
   assert.ok(cotRoof && isCutawayRoofPartName('cottage', cotRoof.name));
   assert.ok(kitChim && isCutawayRoofPartName('kitchen', kitChim.name));
   assert.ok(kitRoof && isCutawayRoofPartName('kitchen', kitRoof.name));
+});
+
+test('o Quartel tem interior: corte, quatro móveis e vagas a mais no lote', () => {
+  assert.equal(hasCutawayInterior('barracks'), true);
+  assert.equal(getInteriorItems('barracks').length, 4);
+  assert.equal(getInteriorCompletionPct('barracks'), 25);
+  assert.equal(getInteriorResidents('quartel', 'barracks').length, 2);
+
+  const pb = new PartBuilder();
+  addBarracks(pb, 0, 0, 10);
+  const names = pb.parts.map((p) => p.name);
+  const visible = names.filter((n) => !isCutawayRoofPartName('barracks', n));
+  // Sai o 2º andar, a torre e a fachada alta; ficam as paredes, a mureta e os móveis
+  assert.ok(!visible.some((n) => /^Bar(F2|Tow|Cornice|Gate|F1Front)/.test(n)));
+  for (const prefix of ['BarF1CoreBack', 'BarF1CoreSide', 'BarF1CoreLow', 'BarHallFloor']) {
+    assert.ok(visible.some((n) => n.startsWith(prefix)), `falta ${prefix}`);
+  }
+  for (const prefix of ['BarBunk', 'BarArm', 'BarDummy', 'BarMesa']) {
+    assert.ok(visible.some((n) => n.startsWith(prefix)), `falta o móvel ${prefix}`);
+  }
+
+  const levels = getEffectiveFurnitureLevels('barracks');
+  assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarDummyPost', levels), true);
+  assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarMesaTop', levels), true);
+  assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarBunkFrame', levels), false);
+
+  const base = createInitialKingdomState('starter');
+  const start = {
+    ...base,
+    gold: 100000,
+    food: 100000,
+    plots: { ...base.plots, quartel: { ...base.plots.quartel, level: 5 } },
+  };
+  const built = upgradePlotFurniture(start, 'quartel', 'mesa_comando');
+  assert.equal(built.ok, true);
+  const before = getMaxTrainableBatch(start, 'archer').capacity;
+  assert.equal(getMaxTrainableBatch(built.state, 'archer').capacity, before + 2);
+  assert.equal(trainTroopBatch(built.state, 'archer', before + 2, { requireBarracks: true }).ok, true);
+  assert.equal(trainTroopBatch(built.state, 'archer', before + 3, { requireBarracks: true }).ok, false);
 });
 
 test('upgradePlotFurniture constructs optional stations, updates economy/power, enforces guards, and persists via save', () => {
