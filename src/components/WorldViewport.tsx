@@ -205,7 +205,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   );
   const [activeModal, setActiveModal] = useState<'profile' | 'scout' | 'bonuses' | 'visuals' | null>(null);
   const [social, setSocial] = useState(() => loadWorldSocialPrefs());
-  const [view, setView] = useState({ x: 200, y: 200, region: REGION_NAMES.campo });
+  const [view, setView] = useState({ x: 600, y: 600, region: REGION_NAMES.campo });
 
   useEffect(() => {
     onClockUpdateRef.current = onClockUpdate;

@@ -32,7 +32,7 @@ test('Mapa do Mundo: grande, igual em toda execução e com o Castelo no centro'
 
   const city = map.places[0];
   assert.deepEqual([city.kind, city.x, city.z], ['cidade', 0, 0]);
-  assert.deepEqual(getWorldCoords(0, 0), { x: 200, y: 200 });
+  assert.deepEqual(getWorldCoords(0, 0), { x: 600, y: 600 });
 
   assert.ok(map.places.length >= 50, `poucos lugares: ${map.places.length}`);
   for (const kind of ['ruina', 'roca', 'garimpo', 'acampamento', 'anta', 'queixada', 'loboGuara', 'onca']) {

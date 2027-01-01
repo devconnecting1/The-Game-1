@@ -24,7 +24,7 @@ export const WORLD_MIST_START = WORLD_HALF - 100;
 export const WORLD_MIST_FULL = WORLD_HALF + 70;
 /** Lado do bloco que o Roblox carrega e descarrega conforme a câmera anda. */
 export const WORLD_CHUNK = 128;
-/** Studs por unidade de coordenada mostrada na tela (o Castelo fica em X:200 Y:200). */
+/** Studs por unidade de coordenada mostrada na tela (o Castelo fica em X:600 Y:600). */
 export const WORLD_TILE = 4;
 
 /** Pinheiros: formato e tom de verde (veja pineTrees.ts). */
