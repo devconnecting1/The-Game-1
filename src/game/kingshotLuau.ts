@@ -4402,7 +4402,7 @@ do
 		end
 
 		-- Canonical yaw=0 prefab lets all 4 Abrigos (casa1..4) share identical cached 3D furniture previews
-		local canonicalPlot = (kind == "cottage") and "casa1" or "cozinha"
+		local canonicalPlot = (kind == "cottage" and "casa1") or (kind == "barracks" and "quartel") or "cozinha"
 		local srcRows = PREFABS[canonicalPlot .. ":t" .. tostring(tier)] or PREFABS[canonicalPlot .. ":t1"] or PREFABS[plotId .. ":t1"]
 		local prefixes = FURNITURE_PART_MATCHERS[furnId]
 		local filtered = {}
@@ -7589,7 +7589,9 @@ function openPlotModalLocal(plotId, sobATela)
 		local flank = isBehindCastle and ((def.x >= 0 and 1 or -1) * 14) or -9
 		if def.kind == "barracks" then
 			-- O Quartel é maior: câmera mais alta e quase de frente, por cima da mureta
-			setCameraGoal(Vector3.new(def.x - 3, 36, def.z + 23), Vector3.new(def.x, 1.5, def.z + 3))
+			-- Acompanha o giro do prédio, para olhar sempre pela frente aberta
+			local turned = CFrame.new(def.x, 0, def.z) * CFrame.Angles(0, def.yaw or 0, 0)
+			setCameraGoal(turned * Vector3.new(-3, 36, 23), turned * Vector3.new(0, 1.5, 3))
 		else
 			setCameraGoal(
 				Vector3.new(def.x + flank, isBehindCastle and 40 or 32, def.z + 24),

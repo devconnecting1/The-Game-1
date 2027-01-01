@@ -23,6 +23,7 @@ import {
 } from './kingdomState';
 import { getMaxTrainableBatch } from './barracksSystem';
 import { addBarracks } from './kingdomBuildingsSpec';
+import { buildKingshotClientLuau } from './kingshotLuau';
 import { PLOT_FOUNDATIONS } from './kingdomTerrainSpec';
 import { buildKingdomSceneSpec } from './sceneSpec';
 import { PartBuilder } from './sceneTypes';
@@ -160,6 +161,9 @@ test('o Quartel tem interior: corte, quatro móveis e vagas a mais no lote', () 
   assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarDummyPost', levels), true);
   assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarMesaTop', levels), true);
   assert.equal(isHiddenUnbuiltFurniturePart('barracks', 'BarBunkFrame', levels), false);
+
+  // As miniaturas do Roblox saem do prefab do próprio Quartel, não do da Cozinha
+  assert.ok(buildKingshotClientLuau().includes('kind == "barracks" and "quartel"'));
 
   const base = createInitialKingdomState('starter');
   const start = {
