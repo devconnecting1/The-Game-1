@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Eye,
   Hammer,
+  Lock,
   Map as MapIcon,
   Moon,
   Sun,
@@ -79,6 +80,8 @@ import {
   getMandatoryResourceOnboarding,
   getMaxBuilders,
   getPlotDef,
+  isWorldUnlocked,
+  WORLD_UNLOCK_KEEP_LEVEL,
   getVisualTier,
   leaveAlliance,
   PLOT_DEFINITIONS,
@@ -287,7 +290,13 @@ export default function App() {
   // Onde a câmera do Mundo estava antes da visita, para voltar ao mesmo ponto
   const [worldReturn, setWorldReturn] = useState<WorldViewState | null>(null);
 
+  const worldUnlocked = isWorldUnlocked(kingdom);
+
   const handleOpenWorld = () => {
+    if (!worldUnlocked) {
+      flashNotice(false, `Evolua o Castelo até o Nv ${WORLD_UNLOCK_KEEP_LEVEL} para abrir o Mundo.`);
+      return;
+    }
     setSelectedPlotId(null);
     setPreviewPlacement(null);
     runTransition('Saindo para o Mundo...', () => {
@@ -892,10 +901,20 @@ export default function App() {
           type="button"
           data-testid="world-open-btn"
           onClick={handleOpenWorld}
-          className="fixed bottom-3 right-3 z-20 flex items-center gap-1.5 h-[52px] px-4 rounded-[9px] bg-[#d6c9a5] hover:bg-[#e5d9b8] border-[2px] border-[#3d3428] text-[#2c2318] text-[14px] font-black cursor-pointer shadow-[0_4px_12px_rgba(18,13,8,0.35)] transition-colors"
+          aria-disabled={!worldUnlocked}
+          className={`fixed bottom-3 right-3 z-20 flex items-center gap-1.5 h-[52px] px-4 rounded-[9px] border-[2px] border-[#3d3428] text-[#2c2318] text-[14px] font-black cursor-pointer shadow-[0_4px_12px_rgba(18,13,8,0.35)] transition-colors ${
+            worldUnlocked ? 'bg-[#d6c9a5] hover:bg-[#e5d9b8]' : 'bg-[#aca594]'
+          }`}
         >
-          <MapIcon className="w-5 h-5" />
-          Mundo
+          {worldUnlocked ? <MapIcon className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+          {worldUnlocked ? (
+            'Mundo'
+          ) : (
+            <span className="flex flex-col items-start leading-tight">
+              <span>Mundo</span>
+              <span className="text-[11px]">Castelo Nv {WORLD_UNLOCK_KEEP_LEVEL}</span>
+            </span>
+          )}
         </button>
       )}
 
