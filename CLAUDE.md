@@ -41,6 +41,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `sceneSpec.ts`, `kingdomTerrainSpec.ts` | Cenário fixo do `Workspace`            | `rbxlxBuilder.ts`   |
 | `kingdomBuildingsSpec.ts`               | `KingshotPrefabs` (obras e muralha)    | `kingshotPrefabs.ts` |
 | `constructionTimers.ts`                 | Tempos de obra e andaimes              | `kingshotLuau.ts`   |
+| `screenTransition.ts`                   | `KingshotTela` (carregamento e troca de cena) | `rbxlxBuilder.ts` |
 | `worldMapSpec.ts`                       | `KingshotMundoDados` (Mapa do Mundo)   | `worldLuau.ts`      |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |

@@ -228,13 +228,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+local Tela = require(game:GetService("ReplicatedFirst"):WaitForChild("KingshotTela"))
 local DATA = require(ReplicatedStorage:WaitForChild("KingshotMundoDados"))
 local remotes = ReplicatedStorage:WaitForChild("KingshotRemotes")
 local syncState = remotes:WaitForChild("SyncState")
@@ -250,7 +250,6 @@ local FOV = 46
 local MIN_DIST, MAX_DIST, START_DIST = 110, 300, 205
 
 local isOpen = false
-local busy = false
 local cityLevel = 1
 local builtTier = 1
 local cityLabel = nil
@@ -746,45 +745,7 @@ border(gatherBtn)
 local selectedPlace = nil
 -- Criados mais abaixo; declarados aqui para refreshButtons enxergar
 local resources, toast, castleCard, castleModal, refreshCastleCard, hideCastleUI, closeWorld, modalActionCb
-
-local fadeGui = Instance.new("ScreenGui")
-fadeGui.Name = "KingshotMundoTransicao"
-fadeGui.ResetOnSpawn = false
-fadeGui.IgnoreGuiInset = true
-fadeGui.DisplayOrder = 101
-pcall(function() fadeGui.ScreenInsets = Enum.ScreenInsets.None end)
-fadeGui.Parent = playerGui
-
-local fade = Instance.new("TextLabel")
-fade.Size = UDim2.fromScale(1, 1)
-fade.BackgroundColor3 = Color3.fromRGB(244, 247, 250)
-fade.BackgroundTransparency = 1
-fade.BorderSizePixel = 0
-fade.TextColor3 = Color3.fromRGB(38, 45, 54)
-fade.TextTransparency = 1
-fade.Font = Enum.Font.GothamBlack
-fade.TextSize = 18
-fade.Active = true
-fade.Visible = false
-fade.Parent = fadeGui
-
-local function transition(text, swap)
-	if busy then return end
-	busy = true
-	fade.Text = text
-	fade.Visible = true
-	local enter = TweenService:Create(fade, TweenInfo.new(0.45, Enum.EasingStyle.Sine), { BackgroundTransparency = 0, TextTransparency = 0 })
-	enter:Play()
-	enter.Completed:Wait()
-	local ok, err = pcall(swap)
-	if not ok then warn("[Kingshot][Mundo] " .. tostring(err)) end
-	task.wait(0.2)
-	local leave = TweenService:Create(fade, TweenInfo.new(0.55, Enum.EasingStyle.Sine), { BackgroundTransparency = 1, TextTransparency = 1 })
-	leave:Play()
-	leave.Completed:Wait()
-	fade.Visible = false
-	busy = false
-end
+local entrarNoMundo, sairDoMundo
 
 local function refreshButtons()
 	openBtn.Visible = not isOpen and not villageModal.Visible and not visitBanner.Visible
@@ -1292,16 +1253,26 @@ local function leaveWorldForVisit(place)
 	local info = CASTLE_INTEL.bots[place.id]
 	local gov = info and info.governor or place.name
 	local tag = info and info.tag or ""
+	if Tela.ocupada() then return end
 	hideCastleUI()
-	if isOpen then
-		isOpen = false
-		RunService:UnbindFromRenderStep("KingshotMundoCam")
-		worldFolder.Parent = nil
-		villageHud.Enabled = true
-		player:SetAttribute("NoMundo", false)
-		refreshButtons()
-	end
-	visitWorldRemote:FireServer(place.id, gov, tag)
+	-- Onde o jogador estava, para voltar ao mesmo ponto quando sair da base
+	local ponto = { x = goal.X, z = goal.Z, dist = goalDist }
+	-- A tela cobre primeiro; a base própria nunca aparece, porque o Mundo só sai depois da resposta
+	Tela.cobrir("Visitando " .. tostring(gov) .. "...", function()
+		Tela.visita = {
+			sairDoMundo = sairDoMundo,
+			voltarAoMundo = function()
+				entrarNoMundo(ponto)
+				selectedPlace = place
+				castleCard.Visible = true
+				refreshCastleCard()
+			end,
+			falhou = function()
+				showWorldNotice("Base ainda indisponível para visita. Tente de novo.")
+			end,
+		}
+		visitWorldRemote:FireServer(place.id, gov, tag)
+	end)
 end
 
 local function buildRecsText(place, isOwn)
@@ -2179,33 +2150,42 @@ local function step(dt)
 	end
 end
 
+-- Troca de cena sem animação: quem chama já cobriu a tela
+entrarNoMundo = function(ponto)
+	ensureWorld()
+	isOpen = true
+	player:SetAttribute("NoMundo", true)
+	villageHud.Enabled = false
+	local onde = ponto and Vector3.new(ponto.x, 0, ponto.z) or Vector3.zero
+	target, goal = onde, onde
+	dist = ponto and ponto.dist or START_DIST
+	goalDist = dist
+	worldFolder.Parent = Workspace
+	streamChunks(64)
+	requestSync:FireServer()
+	refreshButtons()
+	RunService:BindToRenderStep("KingshotMundoCam", Enum.RenderPriority.Camera.Value + 2, step)
+end
+
+sairDoMundo = function()
+	isOpen = false
+	RunService:UnbindFromRenderStep("KingshotMundoCam")
+	worldFolder.Parent = nil
+	villageHud.Enabled = true
+	player:SetAttribute("NoMundo", false)
+	refreshButtons()
+end
+
 local function openWorld()
-	if isOpen or busy then return end
-	transition("Saindo para o Mundo...", function()
-		ensureWorld()
-		isOpen = true
-		player:SetAttribute("NoMundo", true)
-		villageHud.Enabled = false
-		target, goal = Vector3.zero, Vector3.zero
-		dist, goalDist = START_DIST, START_DIST
-		worldFolder.Parent = Workspace
-		streamChunks(64)
-		requestSync:FireServer()
-		refreshButtons()
-		RunService:BindToRenderStep("KingshotMundoCam", Enum.RenderPriority.Camera.Value + 2, step)
+	if isOpen then return end
+	Tela.trocar("Saindo para o Mundo...", function()
+		entrarNoMundo(nil)
 	end)
 end
 
 closeWorld = function()
-	if not isOpen or busy then return end
-	transition("Voltando para o Castelo...", function()
-		isOpen = false
-		RunService:UnbindFromRenderStep("KingshotMundoCam")
-		worldFolder.Parent = nil
-		villageHud.Enabled = true
-		player:SetAttribute("NoMundo", false)
-		refreshButtons()
-	end)
+	if not isOpen then return end
+	Tela.trocar("Voltando para o Castelo...", sairDoMundo)
 end
 
 openBtn.MouseButton1Click:Connect(openWorld)

@@ -1235,13 +1235,13 @@ test('Globais area connects seamlessly west of Terreno with Keep Lv 5/10 unlocks
   assert.ok(xml.includes('registerLocalStar'));
   assert.ok(xml.includes('LeaderStarLight'));
 
-  // Leaderboard read-only player visit mode + DataStore snapshots + cloud wipe transition
+  // Leaderboard read-only player visit mode + DataStore snapshots + transição
   assert.ok(xml.includes('RequestVisitKingdom'));
   assert.ok(xml.includes('VisitKingdomData'));
   assert.ok(xml.includes('KingshotKingdomSnap_v1'));
-  assert.ok(xml.includes('CloudTransitionOverlay'));
   assert.ok(xml.includes('VisitModeBanner'));
-  assert.ok(xml.includes('playCloudTransition'));
+  assert.ok(xml.includes('Tela.trocar'));
+  assert.ok(!xml.includes('playCloudTransition'), 'A transição de nuvens saiu');
   assert.ok(xml.includes('snapCameraToZone'));
   assert.ok(xml.includes('userId = uid'));
 
@@ -1254,10 +1254,7 @@ test('Globais area connects seamlessly west of Terreno with Keep Lv 5/10 unlocks
   assert.ok(xml.includes('Placar do Servidor'));
   assert.ok(xml.includes('isOnline'));
 
-  // Self-visit warning (Global + Local) & slow cinematic cloud wipe transition
-  assert.ok(xml.includes('TweenInfo.new(1.15'));
-  assert.ok(xml.includes('TweenInfo.new(1.25'));
-  assert.ok(xml.includes('task.wait(0.75)'));
+  // Self-visit warning (Global + Local)
   assert.ok(xml.includes('visitNoticeIsWarn'));
   assert.ok(xml.includes('Você já está na sua própria base'));
   assert.ok(xml.includes('reason = &quot;self&quot;'));
@@ -1296,16 +1293,14 @@ test('Web-only visit demo stays out of Roblox export, transition covers top bar,
   assert.equal(xml.includes('Ordem do Sol'), false);
   assert.equal(xml.includes('web-demo-solaris'), false);
 
-  // Fullscreen cloud transition ScreenGui & HUD both cover behind Roblox official top-bar buttons via TopbarInset layout
+  // A tela de carregamento é também a transição: cobre o topo do Roblox e as áreas seguras
   assert.ok(xml.includes('KingshotTransitionGui'));
-  assert.ok(xml.includes('transitionGui.IgnoreGuiInset = true'));
-  assert.ok(xml.includes('transitionGui.DisplayOrder = 100'));
+  assert.ok(xml.includes('KingshotTela'));
+  assert.ok(xml.includes('tela.IgnoreGuiInset = true'));
   assert.ok(xml.includes('Enum.ScreenInsets.None'));
-  assert.ok(xml.includes('transitionGui.ClipToDeviceSafeArea = false'));
-  assert.ok(xml.includes('cloudOverlay.Parent = transitionGui'));
+  assert.ok(xml.includes('tela.ClipToDeviceSafeArea = false'));
   assert.ok(xml.includes('gui.IgnoreGuiInset = true'));
   assert.ok(xml.includes('gui.ClipToDeviceSafeArea = false'));
-  assert.ok(xml.includes('BackgroundTransparency = 0 }):Play()'));
 
   // Softened LeaderStarLight matching other monument/building lamps (no blowout)
   assert.equal(xml.includes('1.4 * lampFactor'), false);

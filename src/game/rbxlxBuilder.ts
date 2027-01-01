@@ -13,6 +13,7 @@ import {
 import { buildKingshotPrefabsLuau } from './kingshotPrefabs';
 import { buildWorldClientLuau, buildWorldDataLuau } from './worldLuau';
 import { buildGatherServerLuau } from './gatherLuau';
+import { buildKingshotScreenLuau } from './screenTransition';
 
 function escapeXml(str: string): string {
   return str
@@ -310,6 +311,13 @@ export function buildRbxlxFromSpec(spec: SceneSpec): string {
     <Properties>
       <string name="Name">ReplicatedFirst</string>
     </Properties>
+    <Item class="ModuleScript" referent="${nextRef('MOD')}">
+      <Properties>
+        <Content name="LinkedSource"><null></null></Content>
+        <string name="Name">KingshotTela</string>
+        <ProtectedString name="Source">${escapeXml(buildKingshotScreenLuau())}</ProtectedString>
+      </Properties>
+    </Item>
     <Item class="LocalScript" referent="${nextRef('LSCRIPT')}">
       <Properties>
         <bool name="Disabled">false</bool>

@@ -60,3 +60,13 @@ body,
     transform: rotate(-90deg);
   }
 }
+
+/* Anel da tela de transição: gira em 12 passos, como no carregamento do Roblox */
+.transition-screen-spinner {
+  animation: transition-screen-spin 0.9s steps(12) infinite;
+}
+@keyframes transition-screen-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

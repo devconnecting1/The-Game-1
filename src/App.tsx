@@ -33,7 +33,7 @@ import {
   type OnboardingGroundTarget,
   type PreviewPlacementSpec,
 } from './components/BaseplateViewport';
-import { WorldViewport } from './components/WorldViewport';
+import { WorldViewport, type WorldViewState } from './components/WorldViewport';
 import { armyPower, finishGathering, startMarch, type GatherSpot } from './game/gathering';
 import { buildBotPreviewKingdom } from './game/worldCastleIntel';
 import type { WorldPlace } from './game/worldMapSpec';
@@ -47,7 +47,7 @@ import {
   PowerFistIcon,
 } from './components/KingshotIcons';
 import { PLOT_FOUNDATIONS } from './game/kingdomTerrainSpec';
-import { CloudTransitionOverlay } from './components/CloudTransitionOverlay';
+import { TransitionScreen } from './components/TransitionScreen';
 import { AfkReturnModal } from './components/AfkReturnModal';
 import { BarracksModal, type BarracksTab } from './components/BarracksModal';
 import type { AfkRecommendation } from './game/afkRecommendations';
@@ -272,23 +272,28 @@ export default function App() {
     };
   }, []);
 
-  const [cloudRun, setCloudRun] = useState<{ id: number; label: string }>({
+  const [screenRun, setScreenRun] = useState<{ id: number; label: string }>({
     id: 0,
     label: '',
   });
-  const pendingCloudSwapRef = useRef<(() => void) | null>(null);
+  const pendingSwapRef = useRef<(() => void) | null>(null);
 
-  const runCloudTransition = (label: string, onSwap: () => void) => {
-    pendingCloudSwapRef.current = onSwap;
-    setCloudRun((prev) => ({ id: prev.id + 1, label }));
+  const runTransition = (label: string, onSwap: () => void) => {
+    pendingSwapRef.current = onSwap;
+    setScreenRun((prev) => ({ id: prev.id + 1, label }));
   };
 
   const [worldOpen, setWorldOpen] = useState(false);
+  // Onde a câmera do Mundo estava antes da visita, para voltar ao mesmo ponto
+  const [worldReturn, setWorldReturn] = useState<WorldViewState | null>(null);
 
   const handleOpenWorld = () => {
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    runCloudTransition('Saindo para o Mundo...', () => setWorldOpen(true));
+    runTransition('Saindo para o Mundo...', () => {
+      setWorldReturn(null);
+      setWorldOpen(true);
+    });
   };
 
   const handleGather = (spot: GatherSpot) => {
@@ -298,7 +303,7 @@ export default function App() {
   };
 
   const handleCloseWorld = () => {
-    runCloudTransition('Voltando para o Castelo...', () => {
+    runTransition('Voltando para o Castelo...', () => {
       setWorldOpen(false);
       setViewZone('base');
       selectPreset(getZonePreset('base'));
@@ -312,7 +317,7 @@ export default function App() {
   const handleVisitFromLeaderboard = () => {
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    runCloudTransition(`Viajando para ${WEB_DEMO_PLAYER_NAME}...`, () => {
+    runTransition(`Viajando para ${WEB_DEMO_PLAYER_NAME}...`, () => {
       setVisitingTarget({
         id: WEB_DEMO_PLAYER_ID,
         name: WEB_DEMO_PLAYER_NAME,
@@ -324,7 +329,7 @@ export default function App() {
     });
   };
 
-  const handleVisitCastleFromWorld = (place: WorldPlace) => {
+  const handleVisitCastleFromWorld = (place: WorldPlace, view: WorldViewState) => {
     if (place.kind === 'cidade') {
       handleCloseWorld();
       return;
@@ -333,7 +338,8 @@ export default function App() {
     const previewState = buildBotPreviewKingdom(place);
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    runCloudTransition(`Viajando para ${targetName}...`, () => {
+    runTransition(`Viajando para ${targetName}...`, () => {
+      setWorldReturn(view);
       setWorldOpen(false);
       setVisitingTarget({
         id: place.id,
@@ -357,7 +363,7 @@ export default function App() {
   };
 
   const handleOpenTroopsFromWorld = () => {
-    runCloudTransition('Indo para o Quartel...', () => {
+    runTransition('Indo para o Quartel...', () => {
       setWorldOpen(false);
       focusBarracksPlot('treinar');
     });
@@ -367,13 +373,15 @@ export default function App() {
     const backToWorld = Boolean(visitingTarget?.returnToWorld);
     setSelectedPlotId(null);
     setPreviewPlacement(null);
-    runCloudTransition(backToWorld ? 'Voltando para o Mundo...' : 'Voltando para sua base...', () => {
+    runTransition(backToWorld ? 'Voltando para o Mundo...' : 'Voltando para sua base...', () => {
       setVisitingTarget(null);
       if (backToWorld) {
         setWorldOpen(true);
       } else {
+        // Visita aberta pelo Placar: volta com o Placar aberto, onde o jogador estava
         setViewZone('globais');
         selectPreset(getZonePreset('globais'));
+        setSelectedPlotId('placar');
       }
     });
   };
@@ -653,6 +661,7 @@ export default function App() {
           onClockUpdate={setClockTime}
           onExit={handleCloseWorld}
           onVisitCastle={handleVisitCastleFromWorld}
+          restoreView={worldReturn}
           onOpenTroops={handleOpenTroopsFromWorld}
           onNotice={flashNotice}
         />
@@ -1056,15 +1065,14 @@ export default function App() {
           />
         )}
 
-      <CloudTransitionOverlay
-        runId={cloudRun.id}
-        label={cloudRun.label}
-        onMidpoint={() => {
-          const fn = pendingCloudSwapRef.current;
-          pendingCloudSwapRef.current = null;
+      <TransitionScreen
+        runId={screenRun.id}
+        label={screenRun.label}
+        onCovered={() => {
+          const fn = pendingSwapRef.current;
+          pendingSwapRef.current = null;
           fn?.();
         }}
-        onComplete={() => {}}
       />
 
       <div className="rotate-hint" role="alertdialog">

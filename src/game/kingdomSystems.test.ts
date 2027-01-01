@@ -38,6 +38,7 @@ import {
   buildKingshotLoadingScreenLuau,
   buildKingshotServerLuau,
 } from './kingshotLuau';
+import { buildKingshotScreenLuau } from './screenTransition';
 
 test('Single-builder limit blocks concurrent builds with warning and supports future 2-builder Gamepass', () => {
   const t0 = 1_750_000_000_000;
@@ -795,6 +796,7 @@ test('All generated Luau scripts stay strictly below the 200 local register limi
   const scripts = [
     { name: 'KingshotServer', src: buildKingshotServerLuau() },
     { name: 'KingshotLoadingScreen', src: buildKingshotLoadingScreenLuau() },
+    { name: 'KingshotTela', src: buildKingshotScreenLuau() },
     { name: 'KingshotClient', src: buildKingshotClientLuau() },
     { name: 'KingshotMundo', src: buildWorldClientLuau() },
     { name: 'KingshotColeta', src: buildGatherServerLuau() },

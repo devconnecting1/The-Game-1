@@ -65,6 +65,13 @@ import {
   WorldCastleCard,
 } from './WorldCastlePanels';
 
+/** Onde o jogador estava no Mundo: centro da câmera, altura e o lugar aberto */
+export interface WorldViewState {
+  target: [number, number, number];
+  position: [number, number, number];
+  selectedId: string | null;
+}
+
 interface WorldViewportProps {
   initialClockTime: number;
   cityLevel: number;
@@ -77,7 +84,9 @@ interface WorldViewportProps {
   onGather: (spot: GatherSpot) => void;
   onClockUpdate: (clockTime: number) => void;
   onExit: () => void;
-  onVisitCastle: (place: WorldPlace) => void;
+  onVisitCastle: (place: WorldPlace, view: WorldViewState) => void;
+  /** Ponto de onde o jogador saiu para visitar uma base; o Mundo reabre nele */
+  restoreView?: WorldViewState | null;
   onOpenTroops: () => void;
   onNotice: (ok: boolean, text: string) => void;
 }
@@ -172,6 +181,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   onClockUpdate,
   onExit,
   onVisitCastle,
+  restoreView,
   onOpenTroops,
   onNotice,
 }) => {
@@ -184,11 +194,15 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   const tierRef = useRef(tier);
   const buildCityRef = useRef<((nextTier: number) => void) | null>(null);
   const centerCityRef = useRef<(() => void) | null>(null);
-  const [selected, setSelected] = useState<WorldPlace | null>(null);
+  const map = getWorldMap();
+  const restoreRef = useRef(restoreView);
+  const viewRef = useRef<(() => Omit<WorldViewState, 'selectedId'>) | null>(null);
+  const [selected, setSelected] = useState<WorldPlace | null>(
+    () => map.places.find((p) => p.id === restoreView?.selectedId) ?? null
+  );
   const [activeModal, setActiveModal] = useState<'profile' | 'scout' | 'bonuses' | 'visuals' | null>(null);
   const [social, setSocial] = useState(() => loadWorldSocialPrefs());
   const [view, setView] = useState({ x: 200, y: 200, region: REGION_NAMES.campo });
-  const map = getWorldMap();
 
   useEffect(() => {
     onClockUpdateRef.current = onClockUpdate;
@@ -258,7 +272,16 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       RIGHT: THREE.MOUSE.PAN,
     };
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    const restore = restoreRef.current;
+    if (restore) {
+      camera.position.set(...restore.position);
+      controls.target.set(...restore.target);
+    }
     controls.update();
+    viewRef.current = () => ({
+      target: controls.target.toArray(),
+      position: camera.position.toArray(),
+    });
 
     const hemi = new THREE.HemisphereLight();
     scene.add(hemi);
@@ -648,6 +671,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   const info = selected ? PLACE_INFO[selected.kind] : null;
   const coords = selected ? getWorldCoords(selected.x, selected.z) : null;
   const isSelectedCastle = selected?.kind === 'cidade' || selected?.kind === 'bot';
+  // Guarda onde o jogador está antes de sair para a base visitada
+  const visitPlace = (place: WorldPlace) => {
+    const view = viewRef.current?.();
+    if (view) onVisitCastle(place, { ...view, selectedId: place.id });
+  };
+
   const botPlaces = map.places.filter((p) => p.kind === 'bot');
 
   const selectedRelation =
@@ -844,7 +873,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           onToggleLike={handleToggleLike}
           onShare={handleShare}
           onOpenProfile={() => setActiveModal('profile')}
-          onVisit={() => onVisitCastle(selected)}
+          onVisit={() => visitPlace(selected)}
           onScout={() => setActiveModal('scout')}
           onAttack={() => onGather(selected)}
           onOpenBonuses={() => setActiveModal('bonuses')}
@@ -896,7 +925,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           onToggleLike={handleToggleLike}
           onVisit={() => {
             setActiveModal(null);
-            onVisitCastle(selected);
+            visitPlace(selected);
           }}
           onScout={() => setActiveModal('scout')}
           onOpenBonuses={() => setActiveModal('bonuses')}
