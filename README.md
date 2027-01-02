@@ -20,7 +20,9 @@ App web que mostra o reino em 3D e gera o lugar do Roblox (`.rbxlx`).
   contorno irregular (caixas e rampas deitadas), topo claro chanfrado, contrafortes
   inclinados, pedras e pinheiros no pé (`kingdomMountains.ts`).
 - **Neblina:** quanto mais longe, mais a cor das rochas some na névoa, e sete camadas
-  translúcidas escondem o fim do mapa, na web e no Roblox.
+  translúcidas com tufos de nuvem na borda escondem o fim do mapa, na web e no Roblox.
+- **Nuvens:** cúmulos com relevo, feitos de folhas deitadas com textura, que passam devagar
+  com a sombra no chão e ficam transparentes sobre os prédios (`clouds.ts`).
 - **Cores:** montanhas de pedra cinza quente com topo quase branco, paredes claras e neutras
   e chão em quatro verdes em manchas (claro no aberto, médio na vila, escuro nas matas e ao
   pé das montanhas, oliva nas roças).
@@ -72,7 +74,10 @@ pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado so
   (ir ao Mundo, voltar e visitar uma base). Ao sair de uma visita, o jogador volta ao mesmo
   ponto e à mesma base do Mundo; visita aberta pelo Placar volta para o Placar.
   Tempos e desenho em `src/game/screenTransition.ts`.
-- **Borda:** neblina fecha o mapa e a câmera tem limite, então não dá para ver o vazio em volta.
+- **Borda:** neblina e bancos de nuvem fecham o mapa e a câmera tem limite, então não dá para
+  ver o vazio em volta.
+- **Nuvens:** poucas nuvens passam sobre o mapa, mais transparentes no centro da tela e com o
+  zoom perto. Todos os jogadores veem as mesmas nos mesmos pontos.
 - **Dia e noite:** o mesmo ciclo da vila; de noite as janelas do seu reino acendem.
 - **Coleta:** toque numa roça (Comida) ou num garimpo (Ouro) e envie uma equipe. A carroça
   vai, trabalha e volta; a carga entra no reino, mesmo se você sair do jogo nesse meio tempo.

@@ -45,6 +45,7 @@ O Roblox só muda quando o `.rbxlx` é gerado de novo e enviado (ver "Publicar")
 | `worldMapSpec.ts`                       | `KingshotMundoDados`, `…Cenario1…` e `…Chao1…` (Mundo) | `worldLuau.ts` |
 | `PLOT_FOUNDATIONS` (`kingdomTerrainSpec.ts`) | Terrenos girados e caminhos no `Workspace` | `rbxlxBuilder.ts`   |
 | `pineTrees.ts`                          | Pinheiros da vila, das montanhas e do Mundo | pelos dois acima    |
+| `clouds.ts`                             | Folhas das nuvens (vila, borda e Mundo) | `rbxlxBuilder.ts`, `cloudLuau.ts` |
 | `GATHER_RULES` e `BOT_RULES`            | Regras da coleta e do ataque           | `worldLuau.ts`      |
 | `CUTAWAY_PART_PREFIXES` e `OPTIONAL_FURNITURE_PARTS` (`buildingInteriors.ts`) | O que some quando o prédio abre | `kingshotLuau.ts` |
 | Produção base e móveis                  | Números do cartão "Produção automática" | `kingshotLuau.ts`  |
@@ -71,6 +72,9 @@ Visual (pedido do dono):
   trancado antes disso, na web e no Roblox, e o servidor recusa o envio de equipes e ataques.
 - Peça colorida de telhado ou bandeira precisa de cor de telhado do `KPAL` (ou azul real, na
   bandeira) em todos os estágios; senão o tema do Castelo não pinta.
+- Nuvens (pedido do dono): realistas, nunca discos ou bolas. São placas invisíveis com
+  `Texture` (`cloud` na peça); a web desenha a textura por ruído e o Roblox usa a de fumaça
+  que vem no programa (`rbxasset`), então o desenho dos gomos não é idêntico nos dois.
 - O cenário e as manchas do chão do Mundo vão em módulos numerados, por causa do limite de
   200 mil caracteres por script.
 - O Mundo tem 6400 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
@@ -130,6 +134,7 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
 | Primeiros passos (`REQUIRED_BASE_RESOURCE_PLOTS`)   | `REQUIRED_BASE_RESOURCES` e `CLIENT_REQUIRED_BASE_RESOURCES`      |
 | Câmera da vila (`cameraLimits.ts`)                  | `CAM_*` e `FREE_CAM_*` no cliente                      |
 | Câmera do Mundo (`components/WorldViewport.tsx`)    | `MIN_DIST`, `MAX_DIST`, `FOV` em `worldLuau.ts`        |
+| Nuvens do Mundo (`worldCloudAt`, `borderBankAt`)    | `Nuvens.update` e `montarBanco` em `cloudLuau.ts`      |
 | Dia e noite, postes, nuvens (`dayNightCycle.ts`)    | `SKY_KEYS`, `getLampFactor`, `CLOUD_*`                 |
 | Lógica da coleta e do ataque (`gathering.ts`)       | `gatherLuau.ts`                                        |
 | Telas e botões (`App.tsx`, `components/`)           | HUD e janelas do cliente, escritos à parte             |

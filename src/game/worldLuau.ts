@@ -3,6 +3,7 @@
  * LocalScript próprio. Tudo é criado só no aparelho do jogador, por blocos em volta
  * da câmera, então o mundo grande não pesa no servidor nem no celular.
  */
+import { buildWorldCloudsLuau } from './cloudLuau';
 import { toRobloxGeometry } from './rbxlxBuilder';
 import type { RGB, ScenePartSpec } from './sceneTypes';
 import {
@@ -569,15 +570,16 @@ local function makeOutline(parent)
 	outline.Parent = parent
 end
 
+${buildWorldCloudsLuau()}
 -- O Roblox não aceita shader: a névoa da borda são camadas transparentes em anel,
--- cada vez mais altas e fechadas para fora, e bolas de névoa que quebram a linha reta
+-- cada vez mais altas e fechadas para fora, com bancos de nuvem por cima da linha reta
 local buildMist, paintMist
 do
 local MIST_REACH = DATA.mistFull + 930
 -- Uma peça do Roblox vai até 2048 studs: faixas maiores são divididas
 local MAX_PART = 2000
 
-local function mistPart(parent, position, size, transparency, shape)
+local function mistPart(parent, position, size, transparency)
 	local nx, nz = math.ceil(size.X / MAX_PART), math.ceil(size.Z / MAX_PART)
 	local piece = Vector3.new(size.X / nx, size.Y, size.Z / nz)
 	for i = 1, nx do
@@ -589,7 +591,6 @@ local function mistPart(parent, position, size, transparency, shape)
 			part.CanQuery = false
 			part.CastShadow = false
 			part.Material = Enum.Material.SmoothPlastic
-			if shape then part.Shape = shape end
 			part.Size = piece
 			part.Position = ORIGIN + position
 				+ Vector3.new((i - (nx + 1) / 2) * piece.X, 0, (j - (nz + 1) / 2) * piece.Z)
@@ -602,14 +603,12 @@ end
 
 buildMist = function(parent)
 	local start, full = DATA.mistStart, DATA.mistFull
-	-- {distância do centro, altura, transparência}
-	local layers = {
-		{ start, 4, 0.82 },
-		{ start + (full - start) * 0.25, 14, 0.74 },
-		{ start + (full - start) * 0.5, 28, 0.62 },
-		{ start + (full - start) * 0.75, 42, 0.45 },
-		{ full, 56, 0 },
-	}
+	-- {distância do centro, altura, transparência}: muitos degraus fracos, sem borda marcada
+	local layers = {}
+	for i, transparency in ipairs({ 0.94, 0.92, 0.9, 0.86, 0.82, 0.76, 0.68, 0.58 }) do
+		table.insert(layers, { start + (full - start) * (i - 1) / 8, 3 + (i - 1) * 6, transparency })
+	end
+	table.insert(layers, { full, 56, 0 })
 	for _, layer in ipairs(layers) do
 		local inner, height, transparency = layer[1], layer[2], layer[3]
 		local band = MIST_REACH - inner
@@ -623,17 +622,7 @@ buildMist = function(parent)
 			mistPart(parent, Vector3.new(side * mid, height, 0), Vector3.new(band, 0.2, inner * 2), transparency)
 		end
 	end
-	local random = Random.new(7)
-	for along = -start, start, 46 do
-		for _, spot in ipairs({
-			Vector3.new(along, 0, -start), Vector3.new(along, 0, start),
-			Vector3.new(-start, 0, along), Vector3.new(start, 0, along),
-		}) do
-			local size = random:NextNumber(46, 84)
-			local jitter = Vector3.new(random:NextNumber(-22, 22), random:NextNumber(-12, 2), random:NextNumber(-22, 22))
-			mistPart(parent, spot + jitter, Vector3.new(size, size, size), 0.8, Enum.PartType.Ball)
-		end
-	end
+	Nuvens.build(parent)
 end
 
 local mistTint = nil
@@ -642,6 +631,7 @@ paintMist = function()
 	local hour = Lighting.ClockTime
 	local night = hour < 6.2 or hour > 18.2
 	local color = night and Color3.fromRGB(126, 138, 168) or Color3.fromRGB(228, 230, 230)
+	Nuvens.paintBorder(color)
 	if color == mistTint then return end
 	mistTint = color
 	for _, part in ipairs(mistParts) do
@@ -2917,6 +2907,7 @@ local function step(dt)
 	local alpha = 1 - math.exp(-dt * 10)
 	target = target:Lerp(goal, alpha)
 	dist += (goalDist - dist) * alpha
+	Nuvens.update(target.X, target.Z, dist)
 	local look = ORIGIN + target
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.FieldOfView = FOV
