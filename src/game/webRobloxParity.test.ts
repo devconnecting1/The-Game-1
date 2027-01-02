@@ -781,8 +781,8 @@ test('paridade: o Mapa do Mundo e a coleta do Roblox saem iguais aos da web', ()
     const oz = (Number(block[2]) + 0.5) * WORLD_CHUNK;
     for (let i = 0; i < tile.length; i += 5) {
       if (skip.has(i / 5 + 1)) continue;
-      let [x, z] = [tile[i + 1], tile[i + 2]];
-      for (let t = 0; t < turn; t++) [x, z] = [z, -x];
+      let [x, z] = [turn >= 4 ? -tile[i + 1] : tile[i + 1], tile[i + 2]];
+      for (let t = 0; t < turn % 4; t++) [x, z] = [z, -x];
       roblox.push(spot(tile[i], ox + x, oz + z));
     }
   }

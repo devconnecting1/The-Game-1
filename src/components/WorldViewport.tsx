@@ -30,7 +30,6 @@ import {
   cityTier,
   getRegion,
   getWorldCoords,
-  getWorldMap,
   PLACE_INFO,
   placeInstance,
   placeLabelHeight,
@@ -46,6 +45,7 @@ import {
   type WorldPlace,
   type PropInstance,
 } from '../game/worldMapSpec';
+import { getWebWorld } from '../game/worldHome';
 
 import {
   buildBotCastleProfile,
@@ -207,7 +207,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   const tierRef = useRef(tier);
   const buildCityRef = useRef<((nextTier: number) => void) | null>(null);
   const centerCityRef = useRef<(() => void) | null>(null);
-  const map = getWorldMap();
+  const map = getWebWorld();
+  // O seu Castelo: a câmera começa nele e as equipes saem dele
+  const home = map.places[0];
   const restoreRef = useRef(restoreView);
   const viewRef = useRef<(() => Omit<WorldViewState, 'selectedId'>) | null>(null);
   const [selected, setSelected] = useState<WorldPlace | null>(
@@ -215,7 +217,10 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   );
   const [activeModal, setActiveModal] = useState<'profile' | 'scout' | 'bonuses' | 'visuals' | null>(null);
   const [social, setSocial] = useState(() => loadWorldSocialPrefs());
-  const [view, setView] = useState({ ...getWorldCoords(0, 0), region: REGION_NAMES.campo });
+  const [view, setView] = useState({
+    ...getWorldCoords(home.x, home.z),
+    region: REGION_NAMES[getRegion(home.x, home.z)],
+  });
 
   useEffect(() => {
     onClockUpdateRef.current = onClockUpdate;
@@ -264,13 +269,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       2400
     );
     camera.position.set(
-      0,
+      home.x,
       Math.cos(CAMERA_POLAR) * CAMERA_START_DIST,
-      Math.sin(CAMERA_POLAR) * CAMERA_START_DIST
+      home.z + Math.sin(CAMERA_POLAR) * CAMERA_START_DIST
     );
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0, 0);
+    controls.target.set(home.x, 0, home.z);
     controls.enableRotate = false;
     controls.enableDamping = true;
     controls.dampingFactor = 0.1;
@@ -499,8 +504,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         active.add(key);
         let team = teams.get(key);
         if (!team) {
-          const dir = new THREE.Vector3(place.x, 0, place.z).normalize();
-          const from = dir.clone().multiplyScalar(13);
+          const start = new THREE.Vector3(home.x, 0, home.z);
+          const dir = new THREE.Vector3(place.x, 0, place.z).sub(start).normalize();
+          const from = start.clone().addScaledVector(dir, 13);
           // Na base Bot o exército para antes das muralhas
           const to = new THREE.Vector3(place.x, 0, place.z).addScaledVector(
             dir,
@@ -587,7 +593,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     centerCityRef.current = () => {
-      move.copy(controls.target).negate();
+      move.set(home.x, 0, home.z).sub(controls.target);
       controls.target.add(move);
       camera.position.add(move);
     };
@@ -729,7 +735,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [map]);
+  }, [map, home]);
 
   const teamTotal = maxGatherTeams(cityLevel);
   const renderGather = (place: WorldPlace, kind: 'roca' | 'garimpo') => {

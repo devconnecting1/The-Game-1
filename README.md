@@ -56,8 +56,10 @@ pinça (no Mundo e na vila), o ponto do chão entre os dois dedos fica parado so
 - **Jogadores:** até 12 no mesmo servidor, cada um na sua vaga, vista no mesmo ponto por
   todos; vaga sem ninguém é um lote livre. Configure o tamanho do servidor como 12 no
   Creator Hub.
-- **Bases Bot:** 36: dez em volta do centro, uma fácil e uma forte perto de cada outra vaga e
-  quatro muito fortes nos cantos.
+- **Bases Bot:** 60, de níveis 2 a 25.
+- **Posições sorteadas:** cada servidor sorteia onde ficam as 72 bases, uma por setor do
+  mapa, sem encostar em montanha ou lugar, nunca coladas e sem região vazia. Perto de cada
+  jogador há Bots de todas as forças. Na web o sorteio é um por aparelho.
 - **Desempenho:** no Roblox as peças são criadas só no aparelho do jogador, em blocos de
   128 studs perto da câmera; na web, em grupos instanciados de 256 studs. A vegetação vem de
   blocos prontos repetidos, o que saiu da tela há pouco fica guardado para voltar, e celular

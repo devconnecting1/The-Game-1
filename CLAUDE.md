@@ -79,6 +79,13 @@ Visual (pedido do dono):
   200 mil caracteres por script.
 - O Mundo tem 6400 studs de lado (`WORLD_HALF`). Web e Roblox só montam o que está perto da
   câmera.
+- As bases (12 jogadores e 60 Bots) são sorteadas por servidor: um jogador e cinco Bots em
+  cada um de 12 pedaços do mapa, um por setor, longe de montanha e de lugar. A regra está em
+  `drawBases` (`worldMapSpec.ts`) e é repetida em `gatherLuau.ts` (atributo `MundoBases`).
+  O mato embaixo das bases sai depois (`clearAroundBases` na web, `buildScenery` no Roblox).
+  Nada pode contar com a posição de uma base antes do sorteio.
+- As divisas das regiões são onduladas (`getRegion`), com uma faixa misturada; a mesma conta
+  está em `regionAt` (`worldLuau.ts`): mude os dois.
 - Interiores: Cozinha, Abrigo, Quartel e Castelo (Salão do Trono) abrem ao tocar (sem telhado) e
   têm quatro móveis cada.
   No Quartel os móveis dão poder e vagas no lote de treino; a janela de tropas abre pelo botão
@@ -138,10 +145,10 @@ Quase tudo abaixo está em `src/game/kingshotLuau.ts`, às vezes **duas vezes** 
   `Highlight` e não aceita shader próprio. A aparência nunca fica idêntica.
 - Cores de dia e noite: os horários são os mesmos, mas cada lado tem os seus valores de luz.
 - Bases dos jogadores no Mundo e ataque entre jogadores só existem no Roblox. Cada jogador
-  tem uma de 12 vagas (`PLAYER_SLOTS` em `worldMapSpec.ts`, guardada no salvamento), no mesmo
-  ponto para todos; o seu Castelo vai para a sua (`Casa` em `worldLuau.ts`) e as viagens
+  tem uma de 12 vagas (o número fica no salvamento; o lugar é sorteado em cada servidor), no
+  mesmo ponto para todos; o seu Castelo vai para a sua (`Casa` em `worldLuau.ts`) e as viagens
   contam a partir dela. Vaga sem ninguém aparece como lote livre. Na web o jogador é sempre a
-  vaga 1. O tamanho do servidor no Creator Hub precisa ser 12. O servidor decide a batalha:
+  vaga 1, num sorteio guardado no aparelho (`worldHome.ts`). O tamanho do servidor no Creator Hub precisa ser 12. O servidor decide a batalha:
   leva 10% (no máximo o saque do Bot do mesmo nível), protege por 8 h quem foi saqueado, não
   deixa atacar Castelo abaixo do Nv 5 nem aliado. Os números estão em `BOT_RULES`.
 - A visita de demonstração (`webVisitDemo.ts`) é só da web.

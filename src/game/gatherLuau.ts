@@ -29,6 +29,37 @@ for _, place in ipairs(DATA.places) do
 	places[place.id] = place
 end
 
+-- Sorteio das bases deste servidor (a mesma regra de drawBases na web): um jogador e cinco
+-- Bots em cada pedaço do mapa. O resultado vai para todos em "MundoBases".
+do
+	local sorteio = DATA.sorteio
+	local rng = Random.new()
+	local function embaralhar(lista)
+		local copia = table.clone(lista)
+		for i = #copia, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			copia[i], copia[j] = copia[j], copia[i]
+		end
+		return copia
+	end
+	local saida = {}
+	local function por(id, setor)
+		local pontos = sorteio.pontos[setor]
+		local k = rng:NextInteger(1, #pontos / 2)
+		local x, z = pontos[2 * k - 1], pontos[2 * k]
+		places[id].x, places[id].z = x, z
+		table.insert(saida, string.format("%s=%d,%d", id, x, z))
+	end
+	local faixas = {}
+	for t, faixa in ipairs(sorteio.faixas) do faixas[t] = embaralhar(faixa) end
+	for g, grupo in ipairs(embaralhar(sorteio.grupos)) do
+		local setores = embaralhar(grupo)
+		por("vaga-" .. g, setores[1])
+		for t, faixa in ipairs(faixas) do por(faixa[g], setores[t + 1]) end
+	end
+	Workspace:SetAttribute("MundoBases", table.concat(saida, ";"))
+end
+
 local states = {}
 local lastRequest = {}
 
@@ -60,7 +91,7 @@ local function save(userId)
 	if not ok then warn("[Kingshot][Coleta] não salvou: " .. tostring(err)) end
 end
 
--- Vagas dos jogadores no Mundo, em ordem de ocupação (a 1 é o centro)
+-- Vagas dos jogadores no Mundo, em ordem de ocupação (o lugar de cada uma é sorteado)
 local SPOTS = { ${Array.from({ length: WORLD_PLAYERS }, (_, i) => `"vaga-${i + 1}"`).join(', ')} }
 
 local function ownerOf(placeId, except)

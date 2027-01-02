@@ -7,6 +7,7 @@ import { buildWorldCloudsLuau } from './cloudLuau';
 import { toRobloxGeometry } from './rbxlxBuilder';
 import type { RGB, ScenePartSpec } from './sceneTypes';
 import {
+  BASE_CLEAR,
   CITY_LABEL_HEIGHT,
   cityTier,
   getWorldMap,
@@ -232,6 +233,13 @@ ${baseGround}
 	-- Modelos do chão miúdo: sem contorno e sem sombra
 	miudezas = {${WORLD_MIUDEZAS.map((key) => `${key}=true`).join(',')}},
 	info = {${info}},
+	-- Sorteio das bases: pontos por setor, setores por pedaço do mapa e Bots por força
+	sorteio = {
+		pontos = {${map.spots.map((list) => `{${list.map(([x, z]) => `${x},${z}`).join(',')}}`).join(',')}},
+		grupos = {${map.groups.map((g) => `{${g.map((i) => i + 1).join(',')}}`).join(',')}},
+		faixas = {${map.tiers.map((t) => `{${t.map(lua).join(',')}}`).join(',')}},
+	},
+	limpaBase = ${BASE_CLEAR},
 	-- Celular e tablet não montam estes modelos
 	touchSkip = {${WORLD_TOUCH_SKIP.map((key) => `${key}=true`).join(',')}},
 	places = {
@@ -346,6 +354,37 @@ for _, place in ipairs(DATA.places) do
 	place.about = info.about
 	-- Vaga de jogador: vira reino quando alguém do servidor está nela
 	place.vaga = place.kind == "vaga" or nil
+end
+-- Onde cada base está neste servidor (o servidor sorteia) e que blocos cada uma limpa
+do
+	local raw = Workspace:GetAttribute("MundoBases")
+	local limite = os.clock() + 10
+	while not raw and os.clock() < limite do
+		task.wait(0.1)
+		raw = Workspace:GetAttribute("MundoBases")
+	end
+	local pos = {}
+	for id, x, z in string.gmatch(raw or "", "(%a+%-%d+)=(%-?%d+),(%-?%d+)") do
+		pos[id] = { tonumber(x), tonumber(z) }
+	end
+	DATA.basesNoBloco = {}
+	for _, place in ipairs(DATA.places) do
+		local p = pos[place.id]
+		if p then
+			place.x, place.z = p[1], p[2]
+			place.chunk = math.floor(p[1] / DATA.chunk) .. "_" .. math.floor(p[2] / DATA.chunk)
+		end
+		if place.kind == "bot" or place.kind == "vaga" then
+			-- 70 cobre o raio da base mais o da maior peça
+			for cx = math.floor((place.x - 70) / DATA.chunk), math.floor((place.x + 70) / DATA.chunk) do
+				for cz = math.floor((place.z - 70) / DATA.chunk), math.floor((place.z + 70) / DATA.chunk) do
+					local key = cx .. "_" .. cz
+					DATA.basesNoBloco[key] = DATA.basesNoBloco[key] or {}
+					table.insert(DATA.basesNoBloco[key], { place.x, place.z })
+				end
+			end
+		end
+	end
 end
 -- Celular e tablet: menos peças
 local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -771,11 +810,31 @@ local function buildScenery(key)
 		for i = 3, #block do skip[block[i]] = true end
 		local cx, cz = string.match(key, "^(%-?%d+)_(%-?%d+)$")
 		local ox, oz = (tonumber(cx) + 0.5) * DATA.chunk, (tonumber(cz) + 0.5) * DATA.chunk
+		local bases = DATA.basesNoBloco[key]
 		for i = 1, #tile, 5 do
 			if not skip[(i + 4) / 5] then
-				local x, z = tile[i + 1], tile[i + 2]
-				for _ = 1, turn do x, z = z, -x end
-				spawnScenery(tile[i], ox + x, oz + z, tile[i + 3] + turn * math.pi / 2, tile[i + 4], props, small)
+				local x, z, yaw = tile[i + 1], tile[i + 2], tile[i + 3]
+				-- turn de 4 a 7: o bloco também é espelhado (mesma conta de expandBlock na web)
+				if turn >= 4 then x, yaw = -x, -yaw end
+				for _ = 1, turn % 4 do x, z = z, -x end
+				x, z = ox + x, oz + z
+				-- Nada de mato em cima de uma base (mesmas folgas de clearAroundBases na web)
+				local coberto = false
+				if bases then
+					local model = DATA.prefabKeys[tile[i]]
+					local raio = string.sub(model, 1, 6) == "mancha" and 31
+						or string.sub(model, 1, 8) == "pinheiro" and 5
+						or model == "pedrao" and 7
+						or model == "tronco" and 4
+						or 2
+					raio += DATA.limpaBase
+					for _, base in ipairs(bases) do
+						if (x - base[1]) ^ 2 + (z - base[2]) ^ 2 < raio * raio then coberto = true end
+					end
+				end
+				if not coberto then
+					spawnScenery(tile[i], x, z, yaw + (turn % 4) * math.pi / 2, tile[i + 4], props, small)
+				end
 			end
 		end
 	end
@@ -1079,13 +1138,17 @@ local function clampGoal(x, z)
 	return Vector3.new(math.clamp(x, -limit, limit), 0, math.clamp(z, -limit, limit))
 end
 
+-- Mesma conta de getRegion (worldMapSpec.ts)
 local function regionAt(x, z)
-	local wx, wz = math.sin(z / 95) * 45, math.sin(x / 110) * 45
-	if z + wz < -250 then return DATA.regions.serra end
-	if x + wx < -250 then return DATA.regions.mata end
-	if x + wx > 250 then return DATA.regions.cerrado end
-	if z + wz > 290 then return DATA.regions.chapada end
-	return DATA.regions.campo
+	local wx = x + math.sin(z / 590 + 1.7) * 240 + math.sin(z / 233 + x / 517) * 130 + math.sin(z / 89 - x / 151) * 55
+	local wz = z + math.sin(x / 570 + 0.4) * 260 + math.sin(x / 247 - z / 463) * 120 + math.sin(x / 97 + z / 139) * 55
+	if math.sqrt(wx * wx + wz * wz) < 620 then return DATA.regions.campo end
+	local rx = wx * 0.94 - wz * 0.34
+	local rz = wx * 0.34 + wz * 0.94
+	if math.abs(rz) >= math.abs(rx) then
+		return rz < 0 and DATA.regions.serra or DATA.regions.chapada
+	end
+	return rx < 0 and DATA.regions.mata or DATA.regions.cerrado
 end
 
 -- ---------------------------------------------------------------- Coleta
